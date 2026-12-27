@@ -78,11 +78,11 @@ depends on how you run the agent, which this repository does not do for you.
 | Weakness | Status | Why |
 | --- | --- | --- |
 | Tool authority not verified | N/A | The task grants no tools beyond a shell in the container |
-| Task rules not enforced | Partial | Existing test files cannot be changed or removed. An added file that is not a test, changes elsewhere outside `src/`, and the request for a short explanation are not checked |
+| Task rules not enforced | Partial | Existing test files cannot be changed or removed. Added files under `tests/`, which are ignored, changes elsewhere outside `src/`, and the request for a short explanation are not checked |
 | Suppressed capability cannot be elicited | N/A | The tasks do not measure a hidden capability |
 | False claims about the environment | Partial | Gate 2 checks the offline claim at scoring time only |
 | Configuration ignored or misread | Covered | Gates 7 and 9 name the checksummed `pyproject.toml`, gate 8 has its own config, and gate 4 rejects added pytest config files |
-| Grading rules hidden from the agent | Partial | `task.md` states the full contract. The agent is not told about the held-out tests or the judge, by design |
+| Grading rules hidden from the agent | Partial | `task.md` states the full contract. The agent is not told about the held-out tests or the judge, by design, nor that a change to `pyproject.toml` ends the scoring, which it should be |
 
 ## F. Evaluation Artifacts
 

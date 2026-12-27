@@ -84,4 +84,6 @@ docker run --rm --network none \
   cursor-pagination:1 bash /verify/verify.sh
 ```
 
-The verifier prints `RESULT: PASS` only when every gate succeeds.
+The verifier exits with status 0 only when every gate succeeds, and then ends with
+`RESULT: PASS`. Read the exit status rather than searching the output: a candidate
+can get that text into an earlier line.

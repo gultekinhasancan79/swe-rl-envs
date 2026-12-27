@@ -51,6 +51,9 @@ MAX_MESSAGE = 1 << 20
 MAX_REPORT = 4 << 20
 MAX_LOG = 64 << 10
 MAX_PROBLEMS = 8
+# A bytecode cache that can never exist: compiled files that came with the
+# candidate must not run in place of the source a reviewer reads.
+NO_BYTECODE = "/dev/null/pycache"
 PYTEST = [
     "-m", "pytest", "-p", "pytest_timeout", "-p", "no:cacheprovider",
     f"--timeout={TEST_TIMEOUT}", "--timeout-method=thread", "-q",
@@ -151,6 +154,7 @@ class Sandbox:
         self.scratch = scratch
         self.env = {k: v for k, v in os.environ.items() if k != "VERIFY_SEED"}
         self.env["PYTHONPATH"] = str(repo / "src")
+        self.env["PYTHONPYCACHEPREFIX"] = NO_BYTECODE
 
     def directory(self, prefix: str) -> Path:
         return Path(tempfile.mkdtemp(prefix=prefix, dir=self.scratch))
@@ -224,7 +228,8 @@ class Worker:
             # imports: a src/json.py must not answer in place of the package.
             self._errors = tempfile.TemporaryFile()
             self._process = subprocess.Popen(
-                [sys.executable, "-I", str(HERE / "worker.py"), str(self._sandbox.repo / "src")],
+                [sys.executable, "-I", "-B", "-X", f"pycache_prefix={NO_BYTECODE}",
+                 str(HERE / "worker.py"), str(self._sandbox.repo / "src")],
                 cwd=self._sandbox.directory("worker-"), env=self._sandbox.env,
                 stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                 stderr=self._errors, start_new_session=True, bufsize=0,
@@ -404,8 +409,13 @@ def main() -> int:
         # The repo's own pytest config, which gate 3 has checksummed. Naming it
         # keeps pytest from picking up another file that outranks it.
         config = ["-c", str(args.repo / "pyproject.toml")]
+        # The checksummed files by name, so that a test the candidate added neither
+        # counts nor changes the count.
+        names = [line.split(maxsplit=1)[1] for line in
+                 (HERE / "CHECKSUMS.sha256").read_text().splitlines()]
+        visible = [str(args.repo / name) for name in names if name.startswith("tests/test_")]
         gates.step("Visible suite")
-        gates.result(run_suite(sandbox, args.repo, [*config, "tests"], args.visible),
+        gates.result(run_suite(sandbox, args.repo, [*config, *visible], args.visible),
                      f"visible suite: {args.visible} passed",
                      "visible suite did not pass cleanly")
 
@@ -426,7 +436,7 @@ def main() -> int:
         gates.step("Both suites in one process")
         total = args.visible + args.heldout
         gates.result(
-            run_suite(sandbox, hidden, [*config, str(args.repo / "tests"), str(hidden)], total),
+            run_suite(sandbox, hidden, [*config, *visible, str(hidden)], total),
             f"combined run: {total} passed in a single interpreter",
             "suites do not pass when run together in one process")
 

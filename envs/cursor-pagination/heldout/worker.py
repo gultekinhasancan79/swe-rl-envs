@@ -32,6 +32,8 @@ def main() -> None:
     def fetch(cursor, page_size):
         reply({"fetch": [cursor, page_size]})
         answer = json.loads(requests.readline())
+        if "backend_error" in answer:
+            raise ConnectionError(answer["backend_error"])
         if "not_a_page" in answer:
             return answer["not_a_page"]
         return Page(tuple(answer["items"]), answer["next_cursor"])
@@ -42,7 +44,8 @@ def main() -> None:
             source = list(request["snapshot"])
             page = Page.from_iterable(source, next_cursor=request["next_cursor"])
             source.append("added after the page was built")
-            reply({"items": list(page.items), "frozen": isinstance(page.items, tuple),
+            reply({"items": list(page.items), "frozen": isinstance(page.items, tuple)
+                   and len(page.items) == len(request["snapshot"]),
                    "next_cursor": page.next_cursor})
             continue
         options = request["collect"]

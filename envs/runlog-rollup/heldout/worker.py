@@ -54,18 +54,19 @@ def main() -> None:
                 for n, status in enumerate(request["statuses"])
             ]
             if "into" not in request:
-                result = accumulate_statuses(records)
+                result = accumulate_statuses(iter(records))
             elif request["keyword"]:
                 result = accumulate_statuses(records, into=counters[request["into"]])
             else:
                 result = accumulate_statuses(records, counters[request["into"]])
-            return {"handle": handle(result), "counts": dict(result)}
+            return {"handle": handle(result), "counts": dict(result),
+                    "absent": result["absent"]}  # a Counter says 0
         if operation == "summarize":
             value = summarize_file(request["path"])
             answer = summary(value)
             value.status_counts["passed"] = 9999  # must not reach a later call
             return answer
-        rollup = build_rollup(request["paths"])
+        rollup = build_rollup(request["paths"], strict=request["strict"])
         return {
             "files": [summary(value) for value in rollup.files],
             "record_count": rollup.record_count,

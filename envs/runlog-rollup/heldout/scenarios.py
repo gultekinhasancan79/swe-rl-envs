@@ -29,7 +29,7 @@ def totals(files: list[dict]) -> dict:
 
 
 def make_shard(rng, directory: Path, *, bad_lines: int = 0,
-               largest: int = 15) -> tuple[dict, list[int]]:
+               largest: int = 15, name: str = "") -> tuple[dict, list[int]]:
     """Write one shard; return its expected summary and its bad line numbers."""
     statuses = rng.choices(STATUSES, weights=[rng.randint(0, 4) or 0.1 for _ in STATUSES],
                            k=rng.randint(0, largest))
@@ -52,7 +52,8 @@ def make_shard(rng, directory: Path, *, bad_lines: int = 0,
             '{"run_id": "r", "status": "passed"}',
         ]) + " ")
     bad = [number for number, line in enumerate(lines, 1) if line.endswith(" ")]
-    path = directory / f"{rng.getrandbits(48):012x}.jsonl"
+    path = directory / (name or f"{rng.getrandbits(48):012x}.jsonl")
+    path.parent.mkdir(exist_ok=True)
     path.write_text("".join(line + "\n" for line in lines), encoding="utf-8")
     return {
         "path": str(path),
@@ -63,16 +64,19 @@ def make_shard(rng, directory: Path, *, bad_lines: int = 0,
     }, bad
 
 
-def shards(rng, sandbox, count: int, largest: int = 15) -> list[dict]:
+def shards(rng, sandbox, count: int, largest: int = 15, bad_lines: int = 0) -> list[dict]:
     directory = sandbox.directory("shards-")
-    return [make_shard(rng, directory, largest=largest)[0] for _ in range(count)]
+    # Shards of different runners share base names, as real ones do.
+    return [make_shard(rng, directory, largest=largest, bad_lines=bad_lines,
+                       name=f"runner-{n % 3}/shard-{n // 3}.jsonl")[0] for n in range(count)]
 
 
-def rollup(fewest: int, most: int, largest: int = 15):
+def rollup(fewest: int, most: int, largest: int = 15, bad_lines: int = 0):
     def scenario(worker, rng, sandbox) -> None:
-        files = shards(rng, sandbox, rng.randint(fewest, most), largest)
-        for order in (files, files, files[::-1]):
-            answer = worker.ask({"do": "rollup", "paths": [file["path"] for file in order]})
+        files = shards(rng, sandbox, rng.randint(fewest, most), largest, bad_lines)
+        for order in (files, files, files[::-1] + files[:1]):
+            answer = worker.ask({"do": "rollup", "strict": not bad_lines,
+                                 "paths": [file["path"] for file in order]})
             expect(answer, {"files": order, **totals(order)}, "rollup")
     return scenario
 
@@ -89,10 +93,11 @@ def pick(rng) -> list[str]:
 
 def omitted_accumulator(worker, rng, sandbox) -> None:
     kept = {}
-    for _ in range(4):
+    for _ in range(40):
         statuses = pick(rng)
         answer = worker.ask({"do": "accumulate", "statuses": statuses})
         expect(answer.get("counts"), dict(Counter(statuses)), "tally without an accumulator")
+        expect(answer.get("absent"), 0, "a status that never occurred")
         if answer.get("handle") in kept:
             raise Violation("two calls without an accumulator returned the same counter")
         kept[answer.get("handle")] = dict(Counter(statuses))
@@ -110,7 +115,7 @@ def supplied_accumulator(empty: bool, keyword: bool):
             running.update(statuses)
             answer = worker.ask({"do": "accumulate", "statuses": statuses,
                                  "into": number, "keyword": keyword})
-            expect(answer, {"handle": number, "counts": dict(running)},
+            expect(answer, {"handle": number, "counts": dict(running), "absent": 0},
                    "tally into the caller's counter")
         expect(worker.ask({"do": "inspect", "handle": number}), {"counts": dict(running)},
                "the caller's counter afterwards")
@@ -170,14 +175,16 @@ def cli_bad_lines(worker, rng, sandbox) -> None:
     expect(code, 2, "exit status for a bad record")
     if not re.search(re.escape(f"{Path(file['path']).name}:{bad[0]}") + r"(?!\d)", err):
         raise Violation(f"first bad line {bad[0]} not named: {clip(err)}")
-    code, out, _ = cli(sandbox, "--skip-bad-lines", file["path"])
+    files = shards(rng, sandbox, rng.randint(2, 6), bad_lines=rng.randint(1, 3))
+    code, out, _ = cli(sandbox, "--skip-bad-lines", *(file["path"] for file in files))
     expect(code, 0, "exit status with --skip-bad-lines")
-    expect(out.split("\n"), text_report([file]).split("\n"),
+    expect(out.split("\n"), text_report(files).split("\n"),
            "text report line with --skip-bad-lines")
 
 
 SCENARIOS = [
-    *[("rollup over several shards", rollup(2, 6))] * 5,
+    *[("rollup over several shards", rollup(2, 6))] * 3,
+    *[("rollup over several shards, bad lines skipped", rollup(4, 6, bad_lines=2))] * 2,
     ("rollup over many shards", rollup(12, 25)),
     ("rollup over large shards", rollup(2, 3, largest=2000)),
     ("rollup over one shard or none", rollup(0, 1)),
