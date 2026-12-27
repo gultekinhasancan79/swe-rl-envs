@@ -1,0 +1,16 @@
+{
+  "name": "swe-rl-envs",
+  "owner": {
+    "name": "Hasancan Gültekin"
+  },
+  "metadata": {
+    "description": "Tools that grew out of building the swe-rl-envs evaluation environments."
+  },
+  "plugins": [
+    {
+      "name": "grader-audit",
+      "source": "./plugins/grader-audit",
+      "description": "Find out whether your RL environment or coding benchmark can be reward hacked."
+    }
+  ]
+}
