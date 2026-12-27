@@ -74,7 +74,7 @@ patches and what the result demonstrates.
 
 Coding-agent benchmarks are easy to make accidentally gameable. A candidate patch can appear correct by changing tests, exploiting collection configuration, hard-coding visible fixtures, branching on grader details, fixing only the visible symptom, or relying on environment drift.
 
-These environments make those failure modes observable while keeping the evaluation boundary reproducible and auditable. [Reward hacking: six strategies and the gates that defeat them](docs/REWARD_HACKING.md) walks through each one, names the gate that stops it, and lists what the gates do not cover. The sixth is one that beat an earlier version of these verifiers.
+These environments make those failure modes observable while keeping the evaluation boundary reproducible and auditable. [Reward hacking: six strategies and the gates that defeat them](docs/REWARD_HACKING.md) walks through each one, names the gate that stops it, and lists what the gates do not cover. The sixth is one that beat an earlier version of these verifiers. [Envil mapping](docs/ENVIL.md) checks the repository against an external taxonomy of environment weaknesses.
 
 ## Environments
 
