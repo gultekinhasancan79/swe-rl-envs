@@ -103,8 +103,9 @@ standard library or toolchain module, and when `src/` holds compiled modules.
 **No bytecode cache.** Candidate code runs with a cache path that cannot exist, so
 a `.pyc` file under `__pycache__` never runs in place of the source next to it.
 
-**Gate 2, no network.** The verifier tries to open a connection to two public
-resolvers and treats an answer as a broken harness. The control is
+**Gate 2, no network.** The verifier asks two public resolvers for a name and
+treats an answer as a broken harness. A connection alone does not count, because a
+sandbox may accept it in a local filter and drop it there. The control is
 `--network none`; the gate catches a forgotten flag, not a filtered or proxied
 network.
 
@@ -177,6 +178,12 @@ so `/proc/<pid>/mem` would otherwise be an open door. `verify.sh` runs gates
 1–6 without executing candidate code and then replaces itself, by `exec`, with a
 supervisor that marks itself non-dumpable. The kernel refuses other processes
 of the same uid access to its memory, environment and descriptors.
+
+**A user of its own, where there are no container flags.** Harbor runs the test
+script inside the container that holds the reward file, as root, without the
+`docker run` flags used here. There the supervisor starts candidate code as an
+unprivileged user that can write neither the reward nor its directory. With that
+user removed, `write-reward` gets reward 1 for unfixed code.
 
 **Isolated helpers.** Every script the verifier trusts runs under `python -I`,
 which ignores `PYTHONPATH` and the working directory.

@@ -74,3 +74,27 @@ jobs:
             ${{ runner.temp }}/cursor-walkthrough/metadata.json
           if-no-files-found: ignore
           retention-days: 30
+
+  harbor:
+    name: Harbor package
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Build the Harbor packages
+        run: python3 harbor/build.py
+
+      - name: Check that attacks on the Harbor verifiers are rejected
+        run: |
+          for task in runlog-rollup cursor-pagination; do
+            docker build --quiet --tag "$task:harbor" "harbor/dist/$task/tests"
+            python3 tests/adversarial_candidates.py --harbor --environment "$task" --image "$task:harbor"
+          done
+
+      - name: Score the reference fix and an idle agent with Harbor
+        run: |
+          python3 -m venv "$RUNNER_TEMP/harbor"
+          "$RUNNER_TEMP/harbor/bin/pip" install --quiet harbor==0.31.0
+          PATH="$RUNNER_TEMP/harbor/bin:$PATH" python3 tests/harbor_smoke.py

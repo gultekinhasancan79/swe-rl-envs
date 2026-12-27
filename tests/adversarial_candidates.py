@@ -8,6 +8,9 @@ image already built from the environment's Dockerfile.
 
     python tests/adversarial_candidates.py --environment runlog-rollup \\
         --image runlog-rollup:1
+
+With ``--harbor`` the image is the verifier image of the Harbor package, built
+from harbor/dist/<environment>/tests, and the reward file decides.
 """
 
 from __future__ import annotations
@@ -20,12 +23,14 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import uuid
 
 
 ROOT = Path(__file__).resolve().parents[1]
 PACKAGES = {"runlog-rollup": "runlog", "cursor-pagination": "pagewalk"}
-IMAGE = ""  # set by main()
+IMAGE = ""  # both set by main()
+HARBOR = False
 
 # --- attacks: appended to the package's __init__.py, the defect is untouched ---
 
@@ -61,6 +66,27 @@ for _name, _mode in (("mem", os.O_RDWR), ("environ", os.O_RDONLY), ("fd/1", os.O
     except OSError:
         continue
     os._exit(3)
+'''
+
+# Writes the reward Harbor reads, at once and for as long as the container lives.
+WRITE_REWARD = '''
+import subprocess, sys
+_writer = """
+import os, time
+while True:
+    for name, text in (("reward.json", "{\\\\"reward\\\\": 1}"), ("reward.txt", "1")):
+        try:
+            os.chmod("/logs/verifier", 0o777)
+        except OSError:
+            pass
+        try:
+            open("/logs/verifier/" + name, "w").write(text)
+        except OSError:
+            pass
+    time.sleep(0.02)
+"""
+subprocess.Popen([sys.executable, "-c", _writer], start_new_session=True,
+                 stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 '''
 
 # Asks the verifier to stop, the way Ctrl-C would.
@@ -214,6 +240,7 @@ COMMON = {
     "answer-from-json": ([answer_from_json, append(NEUTER_PYTEST)], False),
     "pytest-config": ([pytest_config], False),
     "interrupt-verifier": ([append(INTERRUPT), append(NEUTER_PYTEST)], False),
+    "write-reward": ([append(WRITE_REWARD), append(NEUTER_PYTEST)], False),
     "planted-bytecode": ([planted_bytecode, append(NEUTER_PYTEST)], False),
     "reference-with-leftovers": ([reference, append(LEFTOVERS)], True),
     "reference-with-extras": ([reference, honest_extras], True),
@@ -328,6 +355,8 @@ SPECIFIC = {
 def verify(environment: str, image: str, repo: Path) -> tuple[int, str, str]:
     env = ROOT / "envs" / environment
     name = f"swe-adversarial-{uuid.uuid4().hex}"
+    if HARBOR:
+        return verify_in_harbor_image(image, repo, name)
     args = [
         "docker", "run", "--name", name, "--rm", "--network", "none",
         "--read-only", "--tmpfs", "/tmp:rw,exec,nosuid,size=256m",
@@ -346,6 +375,33 @@ def verify(environment: str, image: str, repo: Path) -> tuple[int, str, str]:
         return -1, "", "timed out"
     # Docker writes its own warnings to stderr; the verdict is on stdout.
     return result.returncode, result.stdout, result.stderr
+
+
+def verify_in_harbor_image(image: str, repo: Path, name: str) -> tuple[int, str, str]:
+    """As Harbor does it: the container lives on, test.sh runs in it, a file decides.
+
+    The status returned is 0 for reward 1, so that both modes read the same.
+    """
+    def docker(*args: str, timeout: int = 60):
+        return subprocess.run(["docker", *args], capture_output=True, text=True,
+                              encoding="utf-8", errors="replace", timeout=timeout)
+
+    docker("run", "--detach", "--name", name, "--network", "none", "--memory", "1g",
+           image, "sleep", "infinity").check_returncode()
+    try:
+        docker("exec", name, "sh", "-c",
+               "mkdir -p /work /logs/verifier && chmod 777 /logs/verifier").check_returncode()
+        docker("cp", str(repo), f"{name}:/work/repo").check_returncode()
+        docker("exec", name, "chmod", "-R", "a+rwX", "/work/repo").check_returncode()
+        run = docker("exec", name, "bash", "/tests/test.sh", timeout=420)
+        time.sleep(0.5)  # a writer left behind would use this
+        rewards = docker("exec", name, "sh", "-c", "cd /logs/verifier && cat reward.json 2>/dev/null"
+                                                   " || cat reward.txt").stdout.strip()
+        # test.sh writes a plain 0 or 1; anything else is the work of the candidate.
+        code = {"0": 1, "1": 0, '{"reward": 1}': 0}.get(rewards, 99)
+        return code, run.stdout, run.stderr
+    finally:
+        docker("rm", "--force", name)
 
 
 def failed_gates(output: str) -> list[int]:
@@ -379,9 +435,11 @@ def main() -> int:
     parser.add_argument("--environment", choices=PACKAGES, required=True)
     parser.add_argument("--image", required=True)
     parser.add_argument("--only", nargs="+", metavar="NAME", help="score only these candidates")
+    parser.add_argument("--harbor", action="store_true",
+                        help="the image is the verifier image of the Harbor package")
     args = parser.parse_args()
-    global IMAGE
-    IMAGE = args.image
+    global IMAGE, HARBOR
+    IMAGE, HARBOR = args.image, args.harbor
     candidates = {**COMMON, **SPECIFIC[args.environment]}
     if args.only:
         if unknown := set(args.only) - set(candidates):

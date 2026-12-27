@@ -32,7 +32,8 @@ docker run --rm --network none \
 ```
 
 This record predates gate 10, the out-of-process judge. The current verifier
-prints ten gates; `Benchmark CI` runs it on every pull request.
+prints ten gates; `Benchmark CI` runs it on every pull request. Since then a
+comment and a docstring that described the defect were removed from the task.
 
 The exact verifier output from that successful matrix job is stored in
 [`verify.log`](verify.log).

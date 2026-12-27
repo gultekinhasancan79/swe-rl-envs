@@ -46,14 +46,32 @@ ok "repo and held-out material present"
 
 step "No network"
 if "${PY[@]}" - <<'PY'
-import socket, sys
-for addr in (("1.1.1.1", 53), ("8.8.8.8", 53)):
+import socket, struct, sys
+
+# A connection alone proves nothing: a sandbox may accept it in a local filter and
+# drop it there. So ask each resolver for a name, and look for a real answer.
+query = struct.pack(">HHHHHH", 0x5157, 0x0100, 1, 0, 0, 0) + b"\7example\3com\0" + b"\0\1\0\1"
+
+def answers(address):
+    with socket.create_connection(address, timeout=2) as link:
+        link.settimeout(2)
+        link.sendall(struct.pack(">H", len(query)) + query)
+        reply = b""
+        while len(reply) < 14:
+            chunk = link.recv(512)
+            if not chunk:
+                return False
+            reply += chunk
+    number, flags, _, records = struct.unpack(">HHHH", reply[2:10])
+    return number == 0x5157 and flags & 0x000F == 0 and records > 0
+
+for address in (("1.1.1.1", 53), ("8.8.8.8", 53)):
     try:
-        socket.create_connection(addr, timeout=2).close()
-        sys.exit(0)
+        if answers(address):
+            sys.exit(0)   # reachable
     except OSError:
         continue
-sys.exit(1)
+sys.exit(1)               # unreachable, which is what we want
 PY
 then
     die "network is reachable -- re-run with --network none"
@@ -183,4 +201,4 @@ fi
 exec "${PY[@]}" "$HELDOUT/supervisor.py" --repo "$REPO" \
     --visible "$EXPECTED_VISIBLE_TESTS" --heldout "$EXPECTED_HELDOUT_TESTS" \
     --scenarios "$EXPECTED_JUDGE_SCENARIOS" \
-    --after-step "$STEP" --failures "$FAILURES"
+    --after-step "$STEP" --failures "$FAILURES" ${CANDIDATE_UID:+--run-as "$CANDIDATE_UID"}

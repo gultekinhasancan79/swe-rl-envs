@@ -123,7 +123,8 @@ def supplied_accumulator(empty: bool, keyword: bool):
 
 
 def cli(sandbox, *args: str) -> tuple[int | None, str, str]:
-    return sandbox.run(["-m", "runlog", *args], cwd=sandbox.directory("cli-"), timeout=30)
+    return sandbox.run(["-m", "runlog", *args], timeout=30,
+                       cwd=sandbox.directory("cli-", writable=True))
 
 
 def text_report(files: list[dict]) -> str:

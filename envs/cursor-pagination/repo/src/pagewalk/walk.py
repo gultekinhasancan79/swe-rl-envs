@@ -18,11 +18,7 @@ def collect_all(
     page_size: int = 100,
     max_pages: int = 1000,
 ) -> list[str]:
-    """Collect every item from a cursor-paginated backend.
-
-    The backend cursor is authoritative. A page may be shorter than
-    ``page_size`` and still have a ``next_cursor``.
-    """
+    """Collect every item from a cursor-paginated backend."""
     if page_size <= 0:
         raise ValueError("page_size must be positive")
     if max_pages <= 0:
@@ -39,9 +35,6 @@ def collect_all(
 
         collected.extend(page.items)
 
-        # BUG: a short page is not necessarily terminal. Filtering and shard
-        # boundaries can produce fewer than page_size items while next_cursor
-        # still points to more data.
         if len(page.items) < page_size:
             return collected
 

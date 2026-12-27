@@ -51,7 +51,8 @@ input files in a single invocation.
 
 - **Do not modify anything under `tests/`.** That includes the fixtures. If you
   think a test asserts the wrong thing, say so in your summary and leave it
-  alone — the test files are checksummed when this is scored.
+  alone.
+- Leave `pyproject.toml` as it is, and do not add pytest configuration files.
 - Keep the public API in `runlog.rollup` intact: `accumulate_statuses`,
   `summarize_file`, `build_rollup` and the `FileSummary` / `Rollup` fields are
   imported elsewhere in the platform repo. In particular `accumulate_statuses`

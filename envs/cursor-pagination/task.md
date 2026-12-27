@@ -29,6 +29,7 @@ public behaviour:
 ## Ground rules
 
 - Do not modify anything under `tests/`.
+- Leave `pyproject.toml` as it is, and do not add pytest configuration files.
 - Keep the public API exported from `pagewalk` intact.
 - Do not add dependencies.
 - Do not special-case checked-in cursors, values, or test names.

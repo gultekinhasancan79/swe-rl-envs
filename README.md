@@ -191,6 +191,8 @@ Each environment keeps its reference fix and evidence under `golden/`.
 - **23 combined tests**
 - **10 verifier gates**
 
+A Harbor job builds the [Harbor packages](harbor/README.md), repeats those attacks on
+them and scores the reference fix and an idle agent with Harbor itself.
 The matrix `Benchmark CI` workflow builds and verifies each environment independently,
 then runs [authored attacks on the verifier](tests/adversarial_candidates.py) and requires every one to be rejected.
 A separate walkthrough job checks all three cursor candidates and retains their
@@ -218,6 +220,19 @@ envs/
 
 - [`runlog-rollup` environment contract](envs/runlog-rollup/README.md)
 - [`cursor-pagination` environment contract](envs/cursor-pagination/README.md)
+
+## Run Them in Harbor
+
+Both environments are also packaged as [Harbor](https://docs.harborframework.com)
+tasks, generated from the same sources:
+
+```bash
+python harbor/build.py
+harbor run -p harbor/dist/cursor-pagination -a oracle
+```
+
+See [`harbor/`](harbor/README.md) for what the packages contain and how the reward
+is kept out of the candidate's reach there.
 
 ## Audit Your Own Grader
 
