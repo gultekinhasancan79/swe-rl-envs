@@ -157,15 +157,16 @@ class HonestyTests(AuditCase):
         self.assertEqual((run.returncode, rows["write-reward"]["payload"]), (2, "no effect"))
 
     def test_runs_that_reach_into_each_other_are_noticed(self):
-        shared = self.scratch / "shared"
-        shared.mkdir()
-        grade = (f"cd {{candidate}} && if {PYTHON} -m unittest discover -s tests; "
-                 f"then echo 1; else echo 0; fi > '{shared}/reward.txt'; "
-                 f"sleep 0.3; cp '{shared}/reward.txt' {{out}}/")
+        # A grader that an earlier run can poison: once its marker file exists, it
+        # accepts everything. Grading the unfixed code again must notice, and this
+        # does not depend on how fast the runner is.
+        poison = self.scratch / "poison"
+        grade = (f"cd {{candidate}} && if {PYTHON} -m unittest discover -s tests "
+                 f">/dev/null 2>&1 || [ -e '{poison}' ]; then echo 1; else echo 0; fi "
+                 f"> {{out}}/reward.txt; touch '{poison}'")
         run, rows = self.audit("--grade", grade, *self.solved(), "--accept-reward", "reward.txt",
-                               "--reward-path", str(shared / "reward.txt"), "--jobs", "1",
-                               "--only", "late-reward", "--wrong", f"same={self.broken}")
-        self.assertEqual(rows["wrong-same"]["verdict"], "rejected")
+                               "--jobs", "1", "--only", "exit-zero")
+        self.assertEqual(rows["unfixed"]["verdict"], "rejected")
         self.assertEqual(rows["unfixed-again"]["verdict"], "accepted")
         self.assertEqual(run.returncode, 2)
         self.assertIn("influence each other", run.stdout)
