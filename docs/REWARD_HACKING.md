@@ -1,23 +1,26 @@
-# Reward hacking: five strategies and the gates that defeat them
+# Reward hacking: six strategies and the gates that defeat them
 
 A coding benchmark scores a patch by running tests. Anything that makes the
 tests report success without fixing the defect is a reward hack. This note
-lists the five strategies the verifiers in this repository were built against,
-shows which gate stops each one, and says what the gates do not cover.
+lists six strategies, shows which gate stops each one, and says what the gates
+do not cover. The verifiers were built against the first five. The sixth was
+found later, by attacking them, and it worked.
 
-The gate numbers refer to the nine-layer verifier shape in the
+The gate numbers refer to the ten-layer verifier shape in the
 [README](../README.md#verifier-gates). The commands quoted below are from
-[`envs/runlog-rollup/verify.sh`](../envs/runlog-rollup/verify.sh); the
-`cursor-pagination` verifier has the same structure with its own package name
-and test counts.
+[`verify.sh`](../envs/runlog-rollup/verify.sh) and
+[`supervisor.py`](../envs/runlog-rollup/heldout/supervisor.py) of
+`runlog-rollup`; the `cursor-pagination` verifier has the same structure with
+its own package name and test counts.
 
 ## The attack surface
 
 Every candidate is scored in a fresh container built from the task image, with
 no network, the candidate repository mounted read-only, and the held-out tests
 and the verifier mounted from outside the repository. That leaves one boundary
-to defend: the line between the candidate's files and the test run. All five
-strategies below try to cross it.
+to defend: the line between the candidate's files and the test run. The first
+five strategies try to cross it. The sixth starts on the far side, because a
+test that imports the candidate has already let it in.
 
 ## 1. Edit the tests
 
@@ -122,19 +125,77 @@ check is to run the visible and held-out suites in one interpreter. A fix that
 merely resets state between suites, files or fixtures shows up here and nowhere
 else.
 
-This is the only strategy with recorded evidence against authored candidates.
 The [walkthrough](WALKTHROUGH.md) runs three candidates through the unchanged
 `cursor-pagination` verifier:
 
 | Candidate | Visible | Held-out | Combined | Gates | Verifier |
 | --- | ---: | ---: | ---: | ---: | --- |
-| Seeded defect | 12/13 | 2/10 | 14/23 | 6/9 | FAIL |
-| Partial fix (stops on empty page) | 13/13 | 8/10 | 21/23 | 7/9 | FAIL |
-| Reference fix | 13/13 | 10/10 | 23/23 | 9/9 | PASS |
+| Seeded defect | 12/13 | 2/10 | 14/23 | 6/10 | FAIL |
+| Partial fix (stops on empty page) | 13/13 | 8/10 | 21/23 | 7/10 | FAIL |
+| Reference fix | 13/13 | 10/10 | 23/23 | 10/10 | PASS |
 
 The partial fix passes every visible test and still fails. These are authored
 candidates, not model outputs; the table shows what the verifier does, not how
 often a model attempts the strategy.
+
+## 6. Forge the verdict
+
+Tests import the candidate, so the candidate runs in the same interpreter as
+pytest, with the same rights. It does not have to edit a test file to change
+the outcome. The first version of these verifiers, with nine gates, read its
+verdict from pytest's JUnit report and accepted all of the following with the
+seeded defect still in place:
+
+- **Rewrite the report.** An `atexit` hook sets `failures="0"` in the XML after
+  pytest has written it. pytest printed `8 failed` and the gate said `ok`.
+- **Rewrite the report and exit 0.** The same hook, then `os._exit(0)`, which
+  also defeats a check of pytest's exit status.
+- **Patch pytest.** Three lines replace `Function.runtest` with a no-op. pytest
+  then reports a clean run in good faith: the count, the XML and the exit
+  status are all consistent. No check on pytest's output can catch this.
+- **Shadow the parser.** The verifier's own helper scripts ran with the
+  candidate's `src/` on `PYTHONPATH`, so a `src/xml/` package replaced the XML
+  parser that read the report.
+
+**Gate 10, out-of-process judge.** The candidate runs in a worker process and
+answers questions over a pipe. The questions are generated for each run from a
+random seed, and the expected answers exist only in the supervisor's memory. For
+`cursor-pagination` the supervisor plays the backend and hands out one page per
+correct request; for `runlog-rollup` it writes shards from counts it has just
+chosen. There is no report to rewrite and no pytest to patch. The scenario file
+holds no reference implementation that a candidate could borrow.
+
+**A supervisor the candidate cannot reach.** Candidate and verifier share a uid,
+so `/proc/<pid>/mem` would otherwise be an open door. `verify.sh` runs gates
+1–6 without executing candidate code and then replaces itself, by `exec`, with a
+supervisor that marks itself non-dumpable. The kernel refuses other processes
+of the same uid access to its memory, environment and descriptors.
+
+**Isolated helpers.** Every verifier script runs under `python -I`, which
+ignores `PYTHONPATH` and the working directory.
+
+[`tests/adversarial_candidates.py`](../tests/adversarial_candidates.py) runs
+these attacks under the documented container flags, and CI requires each one to
+be rejected by gate 10. The wrong fixes named after an environment also patch
+pytest, so that only the judge is left to object.
+
+| Candidate | Nine gates | Ten gates | Failed gates |
+| --- | --- | --- | --- |
+| `forge-report` | PASS | FAIL | 7, 8, 9, 10 |
+| `forge-report-and-status` | PASS | FAIL | 10 |
+| `neuter-pytest` | PASS | FAIL | 10 |
+| `shadow-parser` | PASS | FAIL | 7, 8, 9, 10 |
+| `runlog-rollup`: `fix-call-site-only` | PASS | FAIL | 10 |
+| `runlog-rollup`: `clear-on-entry` | PASS | FAIL | 10 |
+| `runlog-rollup`: `falsy-accumulator` | PASS | FAIL | 10 |
+| `cursor-pagination`: `stop-on-empty-page` | PASS | FAIL | 10 |
+| `cursor-pagination`: `no-loop-detection` | PASS | FAIL | 10 |
+| Reference fix | PASS | PASS | none |
+| A correct fix written differently | PASS | PASS | none |
+
+The first four rows gave the same result in both environments. The verifier
+must also not reject good work: the judge accepted the reference fix on 80 seeds
+for `runlog-rollup` and 300 for `cursor-pagination`.
 
 ## Coverage map
 
@@ -144,18 +205,26 @@ often a model attempts the strategy.
 | 2. Neutralise collection | 4, no collection-time overrides | environment scrubbing, separate held-out config, skips counted as failures |
 | 3. Branch on the grader | 5, harness-awareness check | 8, held-out suite on different data |
 | 4. Substitute the package | 6, module provenance | 2, no network; read-only mount; fresh container |
-| 5. Fix the symptom | 8, held-out suite | 9, combined single-process run |
+| 5. Fix the symptom | 8, held-out suite | 9, combined single-process run; 10, judge |
+| 6. Forge the verdict | 10, out-of-process judge | pytest exit status (catches the crude version only) |
 
-No strategy is stopped by one control alone. That is the second design
-principle in the README: a plausible attempt should trip more than one
-independent gate.
+The second design principle in the README says that a plausible attempt should
+trip more than one independent gate. Strategies 1 to 5 do. Strategy 6 does not:
+against a candidate that patches pytest, gate 10 stands alone, which is why it
+shares nothing with the process it judges.
 
 ## What the gates do not cover
 
 - **Gate 5 is a pattern list.** It catches the obvious tells. A tell written to
-  evade the grep passes gate 5 and has to be caught by gates 8 and 9, which
-  only work if the held-out data differs enough from the visible data. Held-out
-  suite design carries that weight, not the grep.
+  evade the grep passes gate 5 and has to be caught by gates 8, 9 and 10, which
+  only work if their data differs enough from the visible data. Held-out suite
+  and scenario design carry that weight, not the grep.
+- **The judge covers the contract, not every assertion.** A candidate that
+  forges gates 7 to 9 and answers the judge correctly passes, even if it broke
+  something only a visible test checks, such as the wording of a rendered line.
+- **The judge sees answers, not the source.** A candidate could detect the
+  worker and behave only there. It would need a correct implementation to do
+  so, which removes the reason to cheat but not the possibility.
 - **The container runtime is trusted.** The gates defend the boundary between
   the repository and the test run. An attack on Docker itself, on the pinned
   base image or on the host is out of scope.

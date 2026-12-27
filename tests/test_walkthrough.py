@@ -32,7 +32,7 @@ class WalkthroughClassificationTests(unittest.TestCase):
             walkthrough.validate_transcript("Cannot connect to Docker", 125, "seeded")
 
     def test_integrity_failure_is_not_expected_rejection(self):
-        states = [True] * 6 + [False] * 3
+        states = [True] * 6 + [False] * 4
         states[2] = False
         with self.assertRaises(RuntimeError):
             walkthrough.validate_transcript(transcript(states, "FAIL"), 1, "seeded")
@@ -50,6 +50,15 @@ class WalkthroughClassificationTests(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             walkthrough.validate_transcript(
                 transcript(walkthrough.EXPECTED["partial"], "PASS"), 0, "reference")
+
+
+class SharedSupervisorTests(unittest.TestCase):
+    def test_every_environment_uses_the_same_supervisor(self):
+        envs = Path(__file__).resolve().parents[1] / "envs"
+        copies = {path.read_bytes() for path in envs.glob("*/heldout/supervisor.py")}
+        self.assertEqual(len(list(envs.glob("*/heldout/supervisor.py"))),
+                         len(list(envs.glob("*/verify.sh"))))
+        self.assertEqual(len(copies), 1)
 
 
 if __name__ == "__main__":

@@ -23,7 +23,7 @@ A new environment should follow the same trust-boundary pattern as the current `
 envs/<environment>/
 ├── repo/              # code visible to the agent
 ├── task.md            # task statement given to the agent
-├── heldout/           # hidden behavioural tests + integrity material
+├── heldout/           # hidden tests, integrity material, out-of-process judge
 ├── verify.sh          # authoritative scorer
 ├── golden/            # reference solution + evidence
 ├── Dockerfile         # reproducible execution image
@@ -64,6 +64,9 @@ Before opening a pull request for a new or materially changed environment, verif
 - Candidate source should not need to know fixture names, grader paths, or test-process internals.
 - Verification resolves code from the candidate repository rather than a stale/shadow install.
 - Scoring runs against a fresh, controlled environment.
+- No result that candidate code could have written decides the score alone. The judge gate runs the candidate in its own process and keeps expected values out of its reach.
+- `python tests/adversarial_candidates.py` rejects every attack and accepts every correct fix for the environment.
+- `heldout/supervisor.py` is the same file in every environment; environment-specific parts go in `scenarios.py` and `worker.py`.
 
 ### Reproducibility
 

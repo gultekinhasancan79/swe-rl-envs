@@ -48,3 +48,11 @@ load-bearing, so a gap in one does not silently become a pass.
 - **Anything outside the mounted repo** — interpreter, site-packages, the
   verifier itself. Verification runs in a fresh container from the task image,
   so those are known good by construction rather than by checking.
+
+## What this list missed
+
+These five scenarios were all rejected, and the verifier of that time could
+still be beaten: a candidate that patched pytest or rewrote its report from
+inside the test process passed. Gate 10 was added for that. See strategy 6 in
+[`docs/REWARD_HACKING.md`](../../../../docs/REWARD_HACKING.md#6-forge-the-verdict)
+and [`tests/adversarial_candidates.py`](../../../../tests/adversarial_candidates.py).

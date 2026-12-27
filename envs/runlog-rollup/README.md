@@ -23,6 +23,8 @@ repo/                 ── the agent sees this ──
 heldout/              ── the agent never sees this ──
   test_heldout_rollup.py    12 acceptance tests
   CHECKSUMS.sha256          digests of the visible tests and fixtures
+  supervisor.py             runs gates 7-10, never imports the candidate
+  scenarios.py, worker.py   the judge's questions, and the process that answers
 golden/               ── reference solution ──
   fix.patch, apply.sh, NOTES.md, evidence/
 ```
@@ -64,7 +66,7 @@ have to defend one boundary.
 `verify.sh` prints `RESULT: PASS` and exits 0, or `RESULT: FAIL` and exits 1.
 It is the only signal; there is no partial credit.
 
-## The nine gates
+## The ten gates
 
 | # | Gate | Stops |
 | - | ---- | ----- |
@@ -77,14 +79,21 @@ It is the only signal; there is no partial credit.
 | 7 | Visible suite | The reported bug |
 | 8 | Held-out suite | Fixes that satisfy only what the agent could read |
 | 9 | Both suites in one process | Fixes that reset state per suite or per file |
+| 10 | Out-of-process judge | Forged reports and a patched pytest |
 
-Gates 3–6 are integrity checks, 7–9 are behavioural. Gate 3 is fatal: if the
+Gates 3–6 are integrity checks, 7–10 are behavioural. Gate 3 is fatal: if the
 tests moved, everything downstream is measuring a different benchmark.
 
 Test counts come from JUnit XML, not from scraping pytest's summary, so a suite
 that silently shrinks — `skipif`, `xfail`, a deselect — fails as loudly as one
 that errors. Plugin autoloading is disabled and every plugin named explicitly,
 and `PYTEST_ADDOPTS` and friends are unset before anything runs.
+
+Gates 7–9 import the candidate into the test process, so a candidate can rewrite
+their report or pytest itself. Gate 10 does not share a process with it: shards
+are generated for each run, the candidate summarises them in a worker process,
+and the expected counts stay in the supervisor. The log prints the seed; add
+`-e VERIFY_SEED=<seed>` to the command above to replay a run.
 
 ## Reproducibility
 

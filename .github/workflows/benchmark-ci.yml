@@ -45,6 +45,11 @@ jobs:
             -v "$PWD/verify.sh:/verify/verify.sh:ro" \
             "${{ matrix.environment }}:ci" bash /verify/verify.sh
 
+      - name: Check that attacks on the verifier are rejected
+        run: |
+          python3 tests/adversarial_candidates.py \
+            --environment "${{ matrix.environment }}" --image "${{ matrix.environment }}:ci"
+
   walkthrough:
     name: Reviewer walkthrough
     runs-on: ubuntu-latest

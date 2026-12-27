@@ -23,9 +23,9 @@ ROOT = Path(__file__).resolve().parents[1]
 ENV = ROOT / "envs" / "cursor-pagination"
 IMAGE = "swe-rl-cursor-pagination:walkthrough"
 EXPECTED = {
-    "seeded": [True] * 6 + [False, False, False],
-    "partial": [True] * 7 + [False, False],
-    "reference": [True] * 9,
+    "seeded": [True] * 6 + [False] * 4,
+    "partial": [True] * 7 + [False] * 3,
+    "reference": [True] * 10,
 }
 
 
@@ -54,8 +54,8 @@ def validate_transcript(output: str, returncode: int, case: str) -> list[bool]:
     if re.search(r"^\s*FATAL:", output, re.MULTILINE):
         raise RuntimeError(f"{case}: verifier setup/integrity failure")
     sections = list(re.finditer(r"^=== \[(\d+)\] .+$", output, re.MULTILINE))
-    if [int(match[1]) for match in sections] != list(range(1, 10)):
-        raise RuntimeError(f"{case}: expected all nine verifier gates")
+    if [int(match[1]) for match in sections] != list(range(1, 11)):
+        raise RuntimeError(f"{case}: expected all ten verifier gates")
     statuses = []
     for index, match in enumerate(sections):
         end = sections[index + 1].start() if index + 1 < len(sections) else len(output)
@@ -148,11 +148,11 @@ def main() -> int:
         print(f"Verifying {case} candidate...", flush=True)
         metadata["results"].append(verify(candidate, output_dir, case, image_id))
         metadata_path.write_text(json.dumps(metadata, indent=2) + "\n", encoding="utf-8")
-    print("\nCandidate   Visible  Held-out  Combined  Overall")
+    print("\nCandidate   Visible  Held-out  Combined  Judge  Overall")
     for result in metadata["results"]:
         suite_results = ["PASS" if passed else "FAIL" for passed in result["gate_passed"][6:]]
         print(f"{result['case']:<11} {suite_results[0]:<8} {suite_results[1]:<9} "
-              f"{suite_results[2]:<9} {result['result']}")
+              f"{suite_results[2]:<9} {suite_results[3]:<6} {result['result']}")
     print("\nWalkthrough verified. Authored examples; no model was run.")
     return 0
 

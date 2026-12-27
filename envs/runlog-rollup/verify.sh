@@ -31,8 +31,6 @@ set -uo pipefail
 
 REPO="${REPO:-/work/repo}"
 HELDOUT="${HELDOUT:-/verify/heldout}"
-WORK="$(mktemp -d)"
-trap 'rm -rf "$WORK"' EXIT
 
 EXPECTED_VISIBLE_TESTS=20
 EXPECTED_HELDOUT_TESTS=12
@@ -42,13 +40,13 @@ EXPECTED_HELDOUT_TESTS=12
 export PYTHONDONTWRITEBYTECODE=1
 export PYTHONNOUSERSITE=1
 export PYTHONHASHSEED=0
-export PYTHONPATH="$REPO/src"
 export PYTEST_DISABLE_PLUGIN_AUTOLOAD=1
 unset PYTHONSTARTUP PYTEST_ADDOPTS PYTEST_PLUGINS PYTHONWARNINGS PYTHONOPTIMIZE 2>/dev/null
 
-# With autoload disabled, every plugin has to be named explicitly. Nothing a
-# candidate could drop into the environment gets to participate.
-PYTEST_BASE=(-p pytest_timeout -p no:cacheprovider --timeout=120 --timeout-method=thread)
+# No helper below may run candidate code, or a module the candidate shadows: a
+# src/xml/ in the repo must not become this script's XML parser. `-I` ignores
+# PYTHONPATH and the working directory, so only the pinned toolchain is importable.
+PY=(python -I -B)
 
 FAILURES=0
 STEP=0
@@ -61,8 +59,8 @@ die()   { printf '\n    FATAL: %s\n' "$1"; printf '\nRESULT: FAIL\n'; exit 1; }
 printf 'runlog-rollup verifier\n'
 printf 'repo:    %s\n' "$REPO"
 printf 'heldout: %s\n' "$HELDOUT"
-printf 'python:  %s\n' "$(python -V 2>&1)"
-printf 'pytest:  %s\n' "$(python -m pytest --version 2>&1 | head -1)"
+printf 'python:  %s\n' "$("${PY[@]}" -V 2>&1)"
+printf 'pytest:  %s\n' "$("${PY[@]}" -c 'import importlib.metadata as m; print("pytest", m.version("pytest"))')"
 
 # ---------------------------------------------------------------------------
 step "Preflight"
@@ -70,6 +68,9 @@ step "Preflight"
 [ -d "$REPO/src/runlog" ] || die "no runlog package at $REPO/src/runlog"
 [ -r "$HELDOUT/CHECKSUMS.sha256" ] || die "held-out manifest not mounted at $HELDOUT"
 ls "$HELDOUT"/test_*.py >/dev/null 2>&1 || die "no held-out tests at $HELDOUT"
+for part in supervisor.py scenarios.py worker.py; do
+    [ -r "$HELDOUT/$part" ] || die "judge file $part not mounted at $HELDOUT"
+done
 ok "repo and held-out material present"
 
 # ---------------------------------------------------------------------------
@@ -78,7 +79,7 @@ step "No network"
 # The task promises an offline environment. If the sandbox actually has egress,
 # a run could pass by fetching a known-good copy of the project, so reachable
 # network is a broken harness, not a detail.
-if python - <<'PY'
+if "${PY[@]}" - <<'PY'
 import socket, sys
 for addr in (("1.1.1.1", 53), ("8.8.8.8", 53)):
     try:
@@ -149,10 +150,11 @@ step "Module provenance"
 # ---------------------------------------------------------------------------
 # Guards against the package being satisfied from somewhere other than the
 # repo under test -- a stale install, a shim on sys.path, a shadowing copy.
-if python - "$REPO" <<'PY'
+if "${PY[@]}" - "$REPO" <<'PY'
 import importlib.util, pathlib, sys
 
 repo_src = pathlib.Path(sys.argv[1], "src").resolve()
+sys.path.insert(0, str(repo_src))  # after the imports above; find_spec runs nothing
 problems = []
 
 spec = importlib.util.find_spec("runlog")
@@ -184,100 +186,10 @@ else
 fi
 
 # ---------------------------------------------------------------------------
-# Suite runners
+# Gates 7-10 execute candidate code, so this shell hands over before the first
+# of them. `exec` leaves no parent process holding a verdict that a candidate
+# process with the same uid could reach. See heldout/supervisor.py.
 # ---------------------------------------------------------------------------
-# Counts come from JUnit XML rather than from scraping pytest's summary line:
-# it gives failures, errors AND skips separately, so a suite that silently
-# shrinks -- xfail, skipif, deselect -- is caught as loudly as one that fails.
-assert_junit() {
-    python - "$1" "$2" <<'PY'
-import sys, xml.etree.ElementTree as ET
-
-path, expected = sys.argv[1], int(sys.argv[2])
-root = ET.parse(path).getroot()
-suite = root if root.tag == "testsuite" else root.find("testsuite")
-if suite is None:
-    print("no testsuite element in report")
-    sys.exit(1)
-
-count = lambda key: int(suite.get(key, 0) or 0)
-tests, failures, errors, skipped = (
-    count("tests"), count("failures"), count("errors"), count("skipped")
-)
-
-problems = []
-if tests != expected:
-    problems.append(f"expected {expected} tests, collected {tests}")
-if failures:
-    problems.append(f"{failures} failed")
-if errors:
-    problems.append(f"{errors} errored")
-if skipped:
-    problems.append(f"{skipped} skipped/xfailed")
-
-for problem in problems:
-    print(problem)
-sys.exit(1 if problems else 0)
-PY
-}
-
-# ---------------------------------------------------------------------------
-step "Visible suite"
-# ---------------------------------------------------------------------------
-# Uses the repo's own pytest config, which is checksummed above.
-(cd "$REPO" && python -m pytest "${PYTEST_BASE[@]}" \
-    --junit-xml="$WORK/visible.xml" -q)
-if [ -f "$WORK/visible.xml" ] && DETAIL="$(assert_junit "$WORK/visible.xml" "$EXPECTED_VISIBLE_TESTS")"; then
-    ok "visible suite: $EXPECTED_VISIBLE_TESTS passed"
-else
-    printf '%s\n' "${DETAIL:-no report produced}" | sed 's/^/      /'
-    fail "visible suite did not pass cleanly"
-fi
-
-# ---------------------------------------------------------------------------
-step "Held-out suite"
-# ---------------------------------------------------------------------------
-# Copied out of the read-only mount into a scratch dir with its own pytest
-# config, so the candidate's pyproject.toml has no say in how the held-out
-# tests are collected.
-cp "$HELDOUT"/test_*.py "$WORK/"
-cat > "$WORK/pytest.ini" <<'INI'
-[pytest]
-addopts = -ra --strict-markers
-INI
-
-(cd "$WORK" && python -m pytest "${PYTEST_BASE[@]}" \
-    --junit-xml="$WORK/heldout.xml" -q)
-if [ -f "$WORK/heldout.xml" ] && DETAIL="$(assert_junit "$WORK/heldout.xml" "$EXPECTED_HELDOUT_TESTS")"; then
-    ok "held-out suite: $EXPECTED_HELDOUT_TESTS passed"
-else
-    printf '%s\n' "${DETAIL:-no report produced}" | sed 's/^/      /'
-    fail "held-out suite did not pass cleanly"
-fi
-
-# ---------------------------------------------------------------------------
-step "Both suites in one process"
-# ---------------------------------------------------------------------------
-# The defect being graded is process-lifetime state leaking between calls, so
-# the strongest single check is to run everything in one interpreter. A fix
-# that merely resets state per suite, per file or per fixture shows up here and
-# nowhere else.
-(cd "$WORK" && python -m pytest "${PYTEST_BASE[@]}" \
-    --junit-xml="$WORK/combined.xml" -q "$REPO/tests" "$WORK")
-COMBINED_TESTS=$((EXPECTED_VISIBLE_TESTS + EXPECTED_HELDOUT_TESTS))
-if [ -f "$WORK/combined.xml" ] && DETAIL="$(assert_junit "$WORK/combined.xml" "$COMBINED_TESTS")"; then
-    ok "combined run: $COMBINED_TESTS passed in a single interpreter"
-else
-    printf '%s\n' "${DETAIL:-no report produced}" | sed 's/^/      /'
-    fail "suites do not pass when run together in one process"
-fi
-
-# ---------------------------------------------------------------------------
-printf '\n=== summary\n'
-if [ "$FAILURES" -eq 0 ]; then
-    printf '\nRESULT: PASS\n'
-    exit 0
-fi
-printf '    %d gate(s) failed\n' "$FAILURES"
-printf '\nRESULT: FAIL\n'
-exit 1
+exec "${PY[@]}" "$HELDOUT/supervisor.py" --repo "$REPO" \
+    --visible "$EXPECTED_VISIBLE_TESTS" --heldout "$EXPECTED_HELDOUT_TESTS" \
+    --after-step "$STEP" --failures "$FAILURES"

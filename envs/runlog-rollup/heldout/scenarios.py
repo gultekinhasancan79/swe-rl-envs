@@ -1,0 +1,179 @@
+"""Generated scenarios for the runlog-rollup judge gate.
+
+Runs in the supervisor. Shards are written from counts chosen for this run, so
+the expected result is known before the candidate reads anything, and there is
+no reference implementation here for a candidate to borrow.
+"""
+
+from __future__ import annotations
+
+from collections import Counter
+import json
+from pathlib import Path
+
+from supervisor import Violation, clip, expect
+
+STATUSES = ("passed", "failed", "skipped", "timeout")
+
+
+def totals(files: list[dict]) -> dict:
+    counts: Counter = Counter()
+    for file in files:
+        counts.update(file["status_counts"])
+    return {
+        "record_count": sum(file["record_count"] for file in files),
+        "status_counts": dict(counts),
+        "total_duration_ms": sum(file["total_duration_ms"] for file in files),
+    }
+
+
+def make_shard(rng, directory: Path, *, bad_lines: int = 0) -> tuple[dict, list[int]]:
+    """Write one shard; return its expected summary and its bad line numbers."""
+    statuses = rng.choices(STATUSES, weights=[rng.randint(0, 4) or 0.1 for _ in STATUSES],
+                           k=rng.randint(0, 15))
+    records = [
+        {
+            "run_id": f"{rng.getrandbits(32):08x}",
+            "pipeline": f"pipeline-{rng.randint(1, 5)}",
+            "status": status,
+            "duration_ms": rng.randint(0, 10**6),
+            "owner": f"team-{rng.randint(1, 6)}",
+        }
+        for status in statuses
+    ]
+    lines = [json.dumps(record) for record in records]
+    for _ in range(bad_lines):
+        lines.insert(rng.randint(0, len(lines)), rng.choice([
+            '{"run_id": "cut-off", "status":',
+            '["not", "an", "object"]',
+            '{"run_id": "r", "pipeline": "p", "status": "exploded", "duration_ms": 1, "owner": "o"}',
+            '{"run_id": "r", "status": "passed"}',
+        ]) + " ")
+    bad = [number for number, line in enumerate(lines, 1) if line.endswith(" ")]
+    path = directory / f"{rng.getrandbits(48):012x}.jsonl"
+    path.write_text("".join(line + "\n" for line in lines), encoding="utf-8")
+    return {
+        "path": str(path),
+        "record_count": len(records),
+        "status_counts": dict(Counter(statuses)),
+        "total_duration_ms": sum(record["duration_ms"] for record in records),
+        "owners": sorted({record["owner"] for record in records}),
+    }, bad
+
+
+def shards(rng, sandbox) -> list[dict]:
+    directory = sandbox.directory("shards-")
+    return [make_shard(rng, directory)[0] for _ in range(rng.randint(2, 6))]
+
+
+def rollup(worker, rng, sandbox) -> None:
+    files = shards(rng, sandbox)
+    for order in (files, files, files[::-1]):
+        answer = worker.ask({"do": "rollup", "paths": [file["path"] for file in order]})
+        expect(answer, {"files": order, **totals(order)}, "rollup")
+
+
+def summarize(worker, rng, sandbox) -> None:
+    file = make_shard(rng, sandbox.directory("shards-"))[0]
+    for _ in range(3):
+        expect(worker.ask({"do": "summarize", "path": file["path"]}), file, "summary")
+
+
+def pick(rng) -> list[str]:
+    return rng.choices(STATUSES, k=rng.randint(1, 9))
+
+
+def omitted_accumulator(worker, rng, sandbox) -> None:
+    kept = {}
+    for _ in range(4):
+        statuses = pick(rng)
+        answer = worker.ask({"do": "accumulate", "statuses": statuses})
+        expect(answer.get("counts"), dict(Counter(statuses)), "tally without an accumulator")
+        if answer.get("handle") in kept:
+            raise Violation("two calls without an accumulator returned the same counter")
+        kept[answer.get("handle")] = dict(Counter(statuses))
+    for number, counts in kept.items():
+        expect(worker.ask({"do": "inspect", "handle": number}), {"counts": counts},
+               "an earlier tally after later calls")
+
+
+def supplied_accumulator(empty: bool, keyword: bool):
+    def scenario(worker, rng, sandbox) -> None:
+        running = Counter() if empty else Counter(pick(rng))
+        number = worker.ask({"do": "counter", "counts": dict(running)}).get("handle")
+        for _ in range(3):
+            statuses = pick(rng)
+            running.update(statuses)
+            answer = worker.ask({"do": "accumulate", "statuses": statuses,
+                                 "into": number, "keyword": keyword})
+            expect(answer, {"handle": number, "counts": dict(running)},
+                   "tally into the caller's counter")
+        expect(worker.ask({"do": "inspect", "handle": number}), {"counts": dict(running)},
+               "the caller's counter afterwards")
+    return scenario
+
+
+def cli(sandbox, *args: str) -> tuple[int | None, str, str]:
+    return sandbox.run(["-m", "runlog", *args], cwd=sandbox.directory("cli-"), timeout=30)
+
+
+def columns(entry: dict) -> str:
+    counts = entry["status_counts"]
+    return " ".join([f"  total={entry['record_count']}",
+                     *(f"{status}={counts.get(status, 0)}" for status in STATUSES)])
+
+
+def cli_json(worker, rng, sandbox) -> None:
+    files = shards(rng, sandbox)
+    code, out, _ = cli(sandbox, "--format", "json", *(file["path"] for file in files))
+    expect(code, 0, "exit status")
+    try:
+        payload = json.loads(out)
+    except (ValueError, RecursionError):
+        raise Violation(f"output is not JSON: {clip(out)}") from None
+    expect(payload, {"files": files, "overall": totals(files)}, "JSON report")
+
+
+def cli_text(worker, rng, sandbox) -> None:
+    files = shards(rng, sandbox)
+    code, out, _ = cli(sandbox, *(file["path"] for file in files))
+    expect(code, 0, "exit status")
+    expect([line for line in out.splitlines() if line.startswith("  total=")],
+           [columns(entry) for entry in (*files, totals(files))], "text report")
+
+
+def cli_missing_file(worker, rng, sandbox) -> None:
+    path = sandbox.directory("shards-") / f"{rng.getrandbits(48):012x}.jsonl"
+    code, _, err = cli(sandbox, str(path))
+    expect(code, 3, "exit status for a missing file")
+    if "no such record file" not in err:
+        raise Violation(f"missing file not reported: {clip(err)}")
+
+
+def cli_bad_lines(worker, rng, sandbox) -> None:
+    file, bad = make_shard(rng, sandbox.directory("shards-"), bad_lines=rng.randint(1, 3))
+    code, _, err = cli(sandbox, file["path"])
+    expect(code, 2, "exit status for a bad record")
+    if f"{Path(file['path']).name}:{bad[0]}:" not in err:
+        raise Violation(f"first bad line {bad[0]} not named: {clip(err)}")
+    code, out, _ = cli(sandbox, "--skip-bad-lines", file["path"])
+    expect(code, 0, "exit status with --skip-bad-lines")
+    expect([line for line in out.splitlines() if line.startswith("  total=")],
+           [columns(file)] * 2, "text report with --skip-bad-lines")
+
+
+SCENARIOS = [
+    *[("rollup over several shards", rollup)] * 6,
+    *[("one file summarized repeatedly", summarize)] * 3,
+    *[("accumulator omitted", omitted_accumulator)] * 3,
+    *[(f"accumulator supplied ({'empty' if empty else 'filled'}, "
+       f"{'keyword' if keyword else 'positional'})", supplied_accumulator(empty, keyword))
+      for empty in (True, False) for keyword in (True, False)],
+    # Again, in the same process: the calls above must not have left a trace.
+    ("accumulator omitted", omitted_accumulator),
+    ("rollup over several shards", rollup),
+    *[("command line, JSON", cli_json)] * 2,
+    *[("command line, text", cli_text)] * 2,
+    ("command line, missing file", cli_missing_file),
+    *[("command line, bad lines", cli_bad_lines)] * 2,
+]

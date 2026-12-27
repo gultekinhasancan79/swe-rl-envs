@@ -15,7 +15,7 @@ process-lifetime state.
 | Visible tests | 13 |
 | Held-out tests | 10 |
 | Combined tests | 23 |
-| Verifier gates | 9 |
+| Verifier gates | 10 |
 | Network during task / verification | none |
 | Scoring | behaviour-based pass/fail |
 
@@ -24,7 +24,7 @@ process-lifetime state.
 ```text
 repo/           agent-visible code and visible tests
 task.md         agent-visible task statement
-heldout/        hidden acceptance tests + protected-file manifest
+heldout/        hidden acceptance tests, protected-file manifest, judge
 verify.sh       scorer, supplied only at verification time
 golden/         reference fix and auditable evidence
 ```
@@ -49,7 +49,7 @@ Held-out tests expand the contract to empty intermediate pages, multiple short
 pages, duplicate preservation, unusual but valid cursors, generated runtime
 values, loop detection, and max-page safety.
 
-## Nine verifier gates
+## Ten verifier gates
 
 1. preflight,
 2. no network,
@@ -59,7 +59,14 @@ values, loop detection, and max-page safety.
 6. module provenance,
 7. visible suite,
 8. held-out suite,
-9. visible + held-out suites in one interpreter.
+9. visible + held-out suites in one interpreter,
+10. out-of-process judge: generated backends, served page by page to the
+    candidate in its own process.
+
+Gates 7–9 import the candidate into the test process, so a candidate can forge
+them. Gate 10 is the one that cannot be answered without collecting the right
+items. Its inputs change on every run; add `-e VERIFY_SEED=<seed from the log>`
+to the command below to replay one.
 
 ## Run the golden verification
 
