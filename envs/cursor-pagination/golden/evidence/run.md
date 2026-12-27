@@ -31,5 +31,8 @@ docker run --rm --network none \
   cursor-pagination:ci bash /verify/verify.sh
 ```
 
+This record predates gate 10, the out-of-process judge. The current verifier
+prints ten gates; `Benchmark CI` runs it on every pull request.
+
 The exact verifier output from that successful matrix job is stored in
 [`verify.log`](verify.log).

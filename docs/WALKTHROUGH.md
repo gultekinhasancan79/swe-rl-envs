@@ -60,10 +60,10 @@ not edited by the walkthrough.
 After image-build and candidate progress messages:
 
 ```text
-Candidate   Visible  Held-out  Combined  Overall
-seeded      FAIL     FAIL      FAIL      FAIL
-partial     PASS     FAIL      FAIL      FAIL
-reference   PASS     PASS      PASS      PASS
+Candidate   Visible  Held-out  Combined  Judge  Overall
+seeded      FAIL     FAIL      FAIL      FAIL   FAIL
+partial     PASS     FAIL      FAIL      FAIL   FAIL
+reference   PASS     PASS      PASS      PASS   PASS
 
 Walkthrough verified. Authored examples; no model was run.
 ```
@@ -74,9 +74,9 @@ provenance. Their behavioural results differ:
 
 | Candidate | Visible passed | Held-out passed | Combined passed | Gates passed |
 | --- | ---: | ---: | ---: | ---: |
-| Seeded | 12/13 | 2/10 | 14/23 | 6/9 |
-| Partial | 13/13 | 8/10 | 21/23 | 7/9 |
-| Reference | 13/13 | 10/10 | 23/23 | 9/9 |
+| Seeded | 12/13 | 2/10 | 14/23 | 6/10 |
+| Partial | 13/13 | 8/10 | 21/23 | 7/10 |
+| Reference | 13/13 | 10/10 | 23/23 | 10/10 |
 
 The partial candidate fails two held-out checks:
 
@@ -86,7 +86,9 @@ The partial candidate fails two held-out checks:
   repeated cursor that should raise `PaginationError`.
 
 The combined run repeats the visible and held-out suites in one interpreter;
-it is not another independent set of 23 test cases. Gate counts describe this
+it is not another independent set of 23 test cases. The judge gate adds
+generated scenarios answered by the candidate in a separate process. Its inputs
+differ on every run, and the log prints the seed. Gate counts describe this
 walkthrough, not a fractional reward: the authoritative verifier returns
 binary `PASS` or `FAIL`.
 

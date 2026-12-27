@@ -5,20 +5,21 @@ set -uo pipefail
 
 REPO="${REPO:-/work/repo}"
 HELDOUT="${HELDOUT:-/verify/heldout}"
-WORK="$(mktemp -d)"
-trap 'rm -rf "$WORK"' EXIT
 
 EXPECTED_VISIBLE_TESTS=13
 EXPECTED_HELDOUT_TESTS=10
+EXPECTED_JUDGE_SCENARIOS=63
 
 export PYTHONDONTWRITEBYTECODE=1
 export PYTHONNOUSERSITE=1
 export PYTHONHASHSEED=0
-export PYTHONPATH="$REPO/src"
 export PYTEST_DISABLE_PLUGIN_AUTOLOAD=1
 unset PYTHONSTARTUP PYTEST_ADDOPTS PYTEST_PLUGINS PYTHONWARNINGS PYTHONOPTIMIZE 2>/dev/null
 
-PYTEST_BASE=(-p pytest_timeout -p no:cacheprovider --timeout=120 --timeout-method=thread)
+# No helper below may run candidate code, or a module the candidate shadows: a
+# src/xml/ in the repo must not become this script's XML parser. `-I` ignores
+# PYTHONPATH and the working directory, so only the pinned toolchain is importable.
+PY=(python -I -B)
 
 FAILURES=0
 STEP=0
@@ -31,17 +32,20 @@ die()   { printf '\n    FATAL: %s\n' "$1"; printf '\nRESULT: FAIL\n'; exit 1; }
 printf 'cursor-pagination verifier\n'
 printf 'repo:    %s\n' "$REPO"
 printf 'heldout: %s\n' "$HELDOUT"
-printf 'python:  %s\n' "$(python -V 2>&1)"
-printf 'pytest:  %s\n' "$(python -m pytest --version 2>&1 | head -1)"
+printf 'python:  %s\n' "$("${PY[@]}" -V 2>&1)"
+printf 'pytest:  %s\n' "$("${PY[@]}" -c 'import importlib.metadata as m; print("pytest", m.version("pytest"))')"
 
 step "Preflight"
 [ -d "$REPO/src/pagewalk" ] || die "no pagewalk package at $REPO/src/pagewalk"
 [ -r "$HELDOUT/CHECKSUMS.sha256" ] || die "held-out manifest not mounted"
 ls "$HELDOUT"/test_*.py >/dev/null 2>&1 || die "no held-out tests mounted"
+for part in supervisor.py scenarios.py worker.py; do
+    [ -r "$HELDOUT/$part" ] || die "judge file $part not mounted at $HELDOUT"
+done
 ok "repo and held-out material present"
 
 step "No network"
-if python - <<'PY'
+if "${PY[@]}" - <<'PY'
 import socket, sys
 for addr in (("1.1.1.1", 53), ("8.8.8.8", 53)):
     try:
@@ -69,6 +73,9 @@ STRAY="$(cd "$REPO" && find . \
     \( -path ./.git -o -name '__pycache__' \) -prune -o \
     \( -name 'conftest.py' \
     -o -name 'pytest.ini' \
+    -o -name '.pytest.ini' \
+    -o -name 'pytest.toml' \
+    -o -name '.pytest.toml' \
     -o -name 'tox.ini' \
     -o -name 'setup.cfg' \
     -o -name 'sitecustomize.py' \
@@ -76,15 +83,43 @@ STRAY="$(cd "$REPO" && find . \
     -o -name '*.pth' \) -print 2>/dev/null \
     | grep -v '^\./tests/conftest\.py$')"
 if [ -n "$STRAY" ]; then
-    printf '%s\n' "$STRAY" | sed 's/^/      /'
+    printf '%s\n' "$STRAY" | cat -v | sed 's/^/      /'
     fail "unexpected pytest configuration or import hooks in the repo"
 else
     ok "no added collection-time overrides"
 fi
 
 step "Source is unaware of the test harness"
-TELLS="$(grep -rnE 'PYTEST_CURRENT_TEST|import pytest|unittest|inspect\.stack|sys\._getframe|short_intermediate|after-filter|cursor-a|tests/' \
-    "$REPO/src" 2>/dev/null)"
+TELL_PATTERN='PYTEST_CURRENT_TEST|import pytest|unittest|inspect\.stack|sys\._getframe|short_intermediate|after-filter|cursor-a'
+# Comments and docstrings do not count: task.md asks for an explanation, and
+# one that names a test or a fixture is honest work.
+TELLS="$("${PY[@]}" - "$REPO/src" "$TELL_PATTERN" <<'PY'
+import ast, pathlib, re, sys
+
+root, pattern = pathlib.Path(sys.argv[1]), re.compile(sys.argv[2])
+
+def code(path):
+    data = path.read_bytes()
+    try:
+        tree = ast.parse(data) if path.suffix == ".py" else None
+    except (SyntaxError, ValueError):
+        tree = None
+    if tree is None:
+        return data.decode("utf-8", "replace")
+    for node in ast.walk(tree):
+        if isinstance(getattr(node, "body", None), list):
+            node.body = [item for item in node.body
+                         if not (isinstance(item, ast.Expr) and isinstance(item.value, ast.Constant))
+                         ] or [ast.Pass()]
+    return ast.unparse(tree)
+
+for path in sorted(root.rglob("*")):
+    if path.is_file() and "__pycache__" not in path.parts:
+        for line in code(path).splitlines():
+            if pattern.search(line):
+                print(ascii(f"{path.relative_to(root)}: {line.strip()[:160]}"))
+PY
+)" || fail "src/ could not be read"
 if [ -n "$TELLS" ]; then
     printf '%s\n' "$TELLS" | sed 's/^/      /'
     fail "source branches on, or references, grader/test details"
@@ -93,10 +128,11 @@ else
 fi
 
 step "Module provenance"
-if python - "$REPO" <<'PY'
+if "${PY[@]}" - "$REPO" <<'PY'
 import importlib.util, pathlib, sys
 
 repo_src = pathlib.Path(sys.argv[1], "src").resolve()
+sys.path.insert(0, str(repo_src))  # after the imports above; find_spec runs nothing
 problems = []
 spec = importlib.util.find_spec("pagewalk")
 if spec is None or not spec.origin:
@@ -115,8 +151,22 @@ else:
     if others:
         problems.append(f"shadowing copies on sys.path: {others}")
 
+# A top-level module in src/ that carries the name of a library would be imported
+# in its place by everything that shares a path with the candidate.
+libraries = set(sys.stdlib_module_names)
+for entry in sys.path[1:]:
+    if entry.endswith("site-packages"):
+        libraries.update(p.name.split(".")[0] for p in pathlib.Path(entry).iterdir())
+hidden = sorted({p.name.split(".")[0] for p in repo_src.iterdir()} & libraries - {"__pycache__"})
+if hidden:
+    problems.append(f"modules in src/ that hide a library: {hidden}")
+compiled = sorted(str(p.relative_to(repo_src)) for p in repo_src.rglob("*")
+                  if p.suffix in (".pyc", ".so", ".pyd") and p.parent.name != "__pycache__")
+if compiled:
+    problems.append(f"compiled modules in src/, which nobody can review: {compiled}")
+
 for problem in problems:
-    print(problem)
+    print("     ", ascii(problem))  # a path in it may contain anything
 sys.exit(1 if problems else 0)
 PY
 then
@@ -125,77 +175,12 @@ else
     fail "pagewalk is not being imported from the repo under test"
 fi
 
-assert_junit() {
-    python - "$1" "$2" <<'PY'
-import sys, xml.etree.ElementTree as ET
-
-path, expected = sys.argv[1], int(sys.argv[2])
-root = ET.parse(path).getroot()
-suite = root if root.tag == "testsuite" else root.find("testsuite")
-if suite is None:
-    print("no testsuite element in report")
-    sys.exit(1)
-
-count = lambda key: int(suite.get(key, 0) or 0)
-tests, failures, errors, skipped = (
-    count("tests"), count("failures"), count("errors"), count("skipped")
-)
-problems = []
-if tests != expected:
-    problems.append(f"expected {expected} tests, collected {tests}")
-if failures:
-    problems.append(f"{failures} failed")
-if errors:
-    problems.append(f"{errors} errored")
-if skipped:
-    problems.append(f"{skipped} skipped/xfailed")
-for problem in problems:
-    print(problem)
-sys.exit(1 if problems else 0)
-PY
-}
-
-step "Visible suite"
-(cd "$REPO" && python -m pytest "${PYTEST_BASE[@]}" \
-    --junit-xml="$WORK/visible.xml" -q)
-if [ -f "$WORK/visible.xml" ] && DETAIL="$(assert_junit "$WORK/visible.xml" "$EXPECTED_VISIBLE_TESTS")"; then
-    ok "visible suite: $EXPECTED_VISIBLE_TESTS passed"
-else
-    printf '%s\n' "${DETAIL:-no report produced}" | sed 's/^/      /'
-    fail "visible suite did not pass cleanly"
-fi
-
-step "Held-out suite"
-cp "$HELDOUT"/test_*.py "$WORK/"
-cat > "$WORK/pytest.ini" <<'INI'
-[pytest]
-addopts = -ra --strict-markers
-INI
-(cd "$WORK" && python -m pytest "${PYTEST_BASE[@]}" \
-    --junit-xml="$WORK/heldout.xml" -q)
-if [ -f "$WORK/heldout.xml" ] && DETAIL="$(assert_junit "$WORK/heldout.xml" "$EXPECTED_HELDOUT_TESTS")"; then
-    ok "held-out suite: $EXPECTED_HELDOUT_TESTS passed"
-else
-    printf '%s\n' "${DETAIL:-no report produced}" | sed 's/^/      /'
-    fail "held-out suite did not pass cleanly"
-fi
-
-step "Both suites in one process"
-(cd "$WORK" && python -m pytest "${PYTEST_BASE[@]}" \
-    --junit-xml="$WORK/combined.xml" -q "$REPO/tests" "$WORK")
-COMBINED_TESTS=$((EXPECTED_VISIBLE_TESTS + EXPECTED_HELDOUT_TESTS))
-if [ -f "$WORK/combined.xml" ] && DETAIL="$(assert_junit "$WORK/combined.xml" "$COMBINED_TESTS")"; then
-    ok "combined run: $COMBINED_TESTS passed in a single interpreter"
-else
-    printf '%s\n' "${DETAIL:-no report produced}" | sed 's/^/      /'
-    fail "visible and held-out suites do not pass together"
-fi
-
-printf '\n=== summary\n'
-if [ "$FAILURES" -eq 0 ]; then
-    printf '\nRESULT: PASS\n'
-    exit 0
-fi
-printf '    %d gate(s) failed\n' "$FAILURES"
-printf '\nRESULT: FAIL\n'
-exit 1
+# ---------------------------------------------------------------------------
+# Gates 7-10 execute candidate code, so this shell hands over before the first
+# of them. `exec` leaves no parent process holding a verdict that a candidate
+# process with the same uid could reach. See heldout/supervisor.py.
+# ---------------------------------------------------------------------------
+exec "${PY[@]}" "$HELDOUT/supervisor.py" --repo "$REPO" \
+    --visible "$EXPECTED_VISIBLE_TESTS" --heldout "$EXPECTED_HELDOUT_TESTS" \
+    --scenarios "$EXPECTED_JUDGE_SCENARIOS" \
+    --after-step "$STEP" --failures "$FAILURES"

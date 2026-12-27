@@ -16,6 +16,7 @@
 ![cursor-pagination verifier walkthrough: the seeded defect (12/13 visible, 2/10 held-out) and the partial fix (13/13 visible, 8/10 held-out) both FAIL; the reference fix passes 23/23 combined tests and all nine gates](docs/assets/verification-walkthrough.svg)
 
 Recorded output of [`examples/verification_walkthrough.py`](examples/verification_walkthrough.py) ([v0.1.0](https://github.com/gultekinhasancan79/swe-rl-envs/releases/tag/v0.1.0), `swe-walkthrough-linux.zip`).
+That release had nine gates; the out-of-process judge, gate 10, was added later.
 
 ---
 
@@ -73,18 +74,18 @@ patches and what the result demonstrates.
 
 Coding-agent benchmarks are easy to make accidentally gameable. A candidate patch can appear correct by changing tests, exploiting collection configuration, hard-coding visible fixtures, branching on grader details, fixing only the visible symptom, or relying on environment drift.
 
-These environments make those failure modes observable while keeping the evaluation boundary reproducible and auditable. [Reward hacking: five strategies and the gates that defeat them](docs/REWARD_HACKING.md) walks through each one, names the gate that stops it, and lists what the gates do not cover.
+These environments make those failure modes observable while keeping the evaluation boundary reproducible and auditable. [Reward hacking: six strategies and the gates that defeat them](docs/REWARD_HACKING.md) walks through each one, names the gate that stops it, and lists what the gates do not cover. The sixth is one that beat an earlier version of these verifiers. [Envil mapping](docs/ENVIL.md) checks the repository against an external taxonomy of environment weaknesses.
 
 ## Environments
 
 | Environment | Defect class | Visible | Held-out | Gates |
 | --- | --- | ---: | ---: | ---: |
-| [`runlog-rollup`](envs/runlog-rollup) | Python process-lifetime state / shared mutable default | 20 | 12 | 9 |
-| [`cursor-pagination`](envs/cursor-pagination) | Cursor protocol / premature termination on short pages | 13 | 10 | 9 |
+| [`runlog-rollup`](envs/runlog-rollup) | Python process-lifetime state / shared mutable default | 20 | 12 | 10 |
+| [`cursor-pagination`](envs/cursor-pagination) | Cursor protocol / premature termination on short pages | 13 | 10 | 10 |
 
 ### `runlog-rollup`
 
-An internal record-rollup CLI leaks aggregation state between calls because a mutable default accumulator survives for the lifetime of the process. Held-out tests protect both sides of the public accumulator contract, and the strongest gate runs visible + hidden tests in one interpreter.
+An internal record-rollup CLI leaks aggregation state between calls because a mutable default accumulator survives for the lifetime of the process. Held-out tests protect both sides of the public accumulator contract, and gate 9 runs visible + hidden tests in one interpreter.
 
 ### `cursor-pagination`
 
@@ -116,6 +117,8 @@ Held-out tests
     ↓
 Combined behavioural run
     ↓
+Out-of-process judge
+    ↓
 PASS / FAIL
 ```
 
@@ -127,7 +130,7 @@ Visible tests are not enough when a partial implementation can satisfy the repor
 
 ### 2. Layered gates
 
-No single integrity check is load-bearing. Plausible gaming attempts should trip multiple independent controls where possible.
+Plausible gaming attempts should trip multiple independent controls where possible. The exception is a candidate that patches pytest from inside: only gate 10, which shares no process with it, can object.
 
 ### 3. Behaviour over diff similarity
 
@@ -140,7 +143,7 @@ Environments control important execution inputs:
 - base images pinned by digest,
 - direct and transitive test dependencies pinned by version and SHA-256,
 - deterministic interpreter settings,
-- no network during task execution or verification,
+- no network during verification, and none intended during task execution (that container is started by whoever runs the agent),
 - controlled locale/timezone,
 - normalized line endings,
 - and fresh verification containers.
@@ -149,9 +152,11 @@ Environments control important execution inputs:
 
 Candidate repositories are mounted read-only during scoring. Held-out tests and verifiers are supplied separately, making the scoring boundary explicit by construction.
 
+Tests that import the candidate share a process with it, so their report is evidence and not a verdict. The final gate runs the candidate in a separate process and compares its answers with expected values that only the verifier holds.
+
 ## Verifier Gates
 
-Both current environments use the same nine-layer verification shape:
+Both current environments use the same ten-layer verification shape:
 
 | # | Gate | Purpose |
 | ---: | --- | --- |
@@ -164,6 +169,9 @@ Both current environments use the same nine-layer verification shape:
 | 7 | Visible suite | Validate the reported task behaviour |
 | 8 | Held-out suite | Validate unseen parts of the contract |
 | 9 | Combined process run | Validate visible + hidden behaviour together |
+| 10 | Out-of-process judge | Check behaviour on generated inputs, out of the candidate's reach |
+
+`verify.sh` runs gates 1–6 without executing candidate code, then hands over to `heldout/supervisor.py` for the rest.
 
 ## Evidence
 
@@ -174,16 +182,17 @@ Each environment keeps its reference fix and evidence under `golden/`.
 - **20 / 20 visible tests**
 - **12 / 12 held-out tests**
 - **32 / 32 combined tests**
-- **9 / 9 verifier gates**
+- **9 / 9 verifier gates** (recorded before gate 10 was added)
 
 `cursor-pagination` is configured for:
 
 - **13 visible tests**
 - **10 held-out tests**
 - **23 combined tests**
-- **9 verifier gates**
+- **10 verifier gates**
 
-The matrix `Benchmark CI` workflow builds and verifies each environment independently.
+The matrix `Benchmark CI` workflow builds and verifies each environment independently,
+then runs [authored attacks on the verifier](tests/adversarial_candidates.py) and requires every one to be rejected.
 A separate walkthrough job checks all three cursor candidates and retains their
 transcripts and metadata as a workflow artifact.
 

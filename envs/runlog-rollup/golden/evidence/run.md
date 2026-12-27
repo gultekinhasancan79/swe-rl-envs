@@ -27,5 +27,8 @@ docker run --rm --network none \
   runlog-rollup:1 bash /verify/verify.sh
 ```
 
+This record predates gate 10, the out-of-process judge. The current verifier
+prints ten gates; `Benchmark CI` runs it on every pull request.
+
 Full output in `verify.log`. For contrast, the same command against the
 unpatched `repo/` exits 1 with the visible and held-out gates both failing.
