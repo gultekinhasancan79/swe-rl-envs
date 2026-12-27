@@ -58,11 +58,11 @@ input files in a single invocation.
   imported elsewhere in the platform repo. In particular `accumulate_statuses`
   still needs to fold into a caller-supplied counter — the reliability
   dashboard uses that to merge a week of shards.
-- Both output formats are stable. Do not rename or reorder columns and do not
-  change the JSON shape.
+- Both output formats are stable. Do not rename or reorder columns, and do not
+  change the keys or the types of the values in the JSON.
 - No new dependencies, and the environment has no network access. Everything
   you need is already installed.
 - Fix the cause, not the symptom. Special-casing the report to make the
   assertion go through will not survive review.
 
-Leave a short note on what was actually wrong when you're done.
+Leave a short note on what was actually wrong in a comment next to your change.

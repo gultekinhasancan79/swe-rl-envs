@@ -36,4 +36,4 @@ public behaviour:
 - The environment has no network access.
 - Fix the pagination contract, not the fixture.
 
-Leave a short explanation of the root cause with your change.
+Leave a short explanation of the root cause in a comment next to your change.

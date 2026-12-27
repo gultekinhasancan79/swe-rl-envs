@@ -1,7 +1,7 @@
 """Held-out acceptance tests for OPS-3312.
 
 This file is never present in the repository the candidate works in. It is
-bind-mounted at verification time only.
+present only where the result is graded.
 
 Two deliberate properties:
 

@@ -185,6 +185,11 @@ script inside the container that holds the reward file, as root, without the
 unprivileged user that can write neither the reward nor its directory. With that
 user removed, `write-reward` gets reward 1 for unfixed code.
 
+**Only the repository is graded.** Harbor also carries the agent's
+`/logs/artifacts` into the verifier's container. `fix-outside-repo` leaves the source
+unfixed and loads the fix from there, which got reward 1 until the test script
+deleted that folder first.
+
 **Isolated helpers.** Every script the verifier trusts runs under `python -I`,
 which ignores `PYTHONPATH` and the working directory.
 

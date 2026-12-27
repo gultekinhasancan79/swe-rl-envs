@@ -128,7 +128,7 @@ def cli(sandbox, *args: str) -> tuple[int | None, str, str]:
 
 
 def text_report(files: list[dict]) -> str:
-    """The report task.md calls stable, line for line."""
+    """The report the task calls stable, line for line."""
     def body(entry: dict, last: str) -> list[str]:
         counts, total = entry["status_counts"], entry["record_count"]
         rate = counts.get("passed", 0) / total if total else 0.0

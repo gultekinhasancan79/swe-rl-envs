@@ -9,25 +9,26 @@ ticket in [`instruction.md`](instruction.md), a small Python package in
 | --- | --- |
 | Defect | Protocol contract: a short page is taken for the last one |
 | Tests the agent sees | 13, of which 1 fails |
-| Tests it does not see | 10, plus 63 generated scenarios |
+| Tests it does not see | 10, plus 65 generated scenarios |
 | Reward | 1 or 0 |
 | Agent timeout | 20 minutes |
 | Resources | 1 CPU, 2 GB memory, no GPU |
 
 ```bash
-harbor run -d gultekinhasancan79/swe-rl-envs -a oracle
+harbor run -t gultekinhasancan79/cursor-pagination -a oracle
 ```
 
 ## How it is graded
 
-The verifier has a container of its own, without network. It receives
-`/work/repo` and nothing else from the agent. Ten gates run in order: file
+The verifier has a container of its own, without network. It grades `/work/repo`
+and discards everything else that comes from the agent. Ten gates run in order: file
 integrity, configuration and import checks, the visible tests, the held-out
 tests, both together, and a judge.
 
 The judge is the one that decides. It runs the agent's code in a separate process,
 serves it generated backends page by page, and compares the result with values
-that only the judge knows. It prints its seed, so a run can be repeated.
+that only the judge knows. It prints its seed in
+`verifier/test-stdout.txt`; `--ve VERIFY_SEED=<seed>` repeats a run.
 
 The agent's code runs as an unprivileged user that cannot write the reward. Before
 this task was published, its grader was attacked with forged reports, a patched

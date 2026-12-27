@@ -23,7 +23,8 @@ def main() -> None:
     from pagewalk import Page, PaginationError, collect_all
 
     # By identity and not by name, as pytest.raises and == do in the test suites.
-    kinds = {"PaginationError": PaginationError, "ValueError": ValueError, "TypeError": TypeError}
+    kinds = {"PaginationError": PaginationError, "RuntimeError": RuntimeError,
+             "ValueError": ValueError, "TypeError": TypeError}
 
     def reply(message: dict) -> None:
         replies.write(json.dumps(message) + "\n")
@@ -44,9 +45,14 @@ def main() -> None:
             source = list(request["snapshot"])
             page = Page.from_iterable(source, next_cursor=request["next_cursor"])
             source.append("added after the page was built")
+            try:
+                page.next_cursor = page.next_cursor
+                read_only = False
+            except AttributeError:  # what a frozen dataclass raises
+                read_only = True
             reply({"items": list(page.items), "frozen": isinstance(page.items, tuple)
                    and len(page.items) == len(request["snapshot"]),
-                   "next_cursor": page.next_cursor})
+                   "read_only": read_only, "next_cursor": page.next_cursor})
             continue
         options = request["collect"]
         try:

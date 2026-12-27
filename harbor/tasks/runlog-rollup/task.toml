@@ -16,7 +16,7 @@ source = "https://github.com/gultekinhasancan79/swe-rl-envs"
 license = "Apache-2.0"
 
 # The agent's code is graded in a container of its own, offline. It is graded as
-# it stands in /work/repo; nothing else of the agent's container is kept.
+# it stands in /work/repo; test.sh discards everything else Harbor brings along.
 [verifier]
 environment_mode = "separate"
 timeout_sec = 420.0

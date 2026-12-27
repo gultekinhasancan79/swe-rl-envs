@@ -41,7 +41,9 @@ def fixed_files(repo: Path, patch: Path, target: Path) -> None:
         solved = Path(scratch) / "repo"
         shutil.copytree(repo, solved, ignore=IGNORED)
         subprocess.run(["git", "init", "--quiet"], cwd=solved, check=True)
-        subprocess.run(["git", "apply", "--whitespace=nowarn", str(patch)], cwd=solved, check=True)
+        # Git on Windows may be set to write CRLF, which would change the package.
+        subprocess.run(["git", "-c", "core.autocrlf=false", "-c", "core.eol=lf", "apply",
+                        "--whitespace=nowarn", str(patch)], cwd=solved, check=True)
         for path in sorted(solved.rglob("*")):
             relative = path.relative_to(solved)
             if path.is_file() and relative.parts[0] != ".git" and (

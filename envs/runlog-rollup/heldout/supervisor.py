@@ -1,8 +1,7 @@
 """Trusted half of the verifier: runs every gate that executes candidate code.
 
-``verify.sh`` performs the static gates and then ``exec``s this file, so in the
-documented ``docker run`` it is PID 1 from the moment candidate code first
-runs. The rules it keeps:
+``verify.sh`` performs the static gates and then ``exec``s this file, so with plain
+Docker it is PID 1 from the moment candidate code first runs. The rules it keeps:
 
 * It never imports candidate code and never puts the candidate's ``src`` on its
   own ``sys.path``. Start it with ``python -I``.
@@ -47,7 +46,7 @@ import xml.etree.ElementTree as ET
 sys.dont_write_bytecode = True
 
 HERE = Path(__file__).resolve().parent
-TIME_LIMIT = 240  # for the whole run; callers may stop the container at 300 s
+TIME_LIMIT = 240  # for the whole run; callers allow at least 300 s
 TEST_TIMEOUT = 50  # three suites that hang in one test each still leave time
 REPLY_TIMEOUT = 20
 MAX_MESSAGE = 1 << 20
@@ -153,12 +152,13 @@ def sweep(uid: int | None) -> None:
     process" would mean the processes of whoever started the verifier.
     """
     if uid is not None:
+        # End first, look afterwards: a process that keeps forking can slip past a look.
         for _ in range(50):
-            if not running_as(uid):
-                return
             subprocess.run([sys.executable, "-I", "-c", "import os; os.kill(-1, 9)"],
                            user=uid, group=uid, extra_groups=[], cwd="/",
                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            if not running_as(uid):
+                return
             time.sleep(0.05)
         raise RuntimeError("candidate processes could not be ended")
     if os.getpid() != 1:

@@ -15,19 +15,20 @@ with one failing test, and no network.
 | Resources | 1 CPU, 2 GB memory, no GPU |
 
 ```bash
-harbor run -d gultekinhasancan79/swe-rl-envs -a oracle
+harbor run -t gultekinhasancan79/runlog-rollup -a oracle
 ```
 
 ## How it is graded
 
-The verifier has a container of its own, without network. It receives
-`/work/repo` and nothing else from the agent. Ten gates run in order: file
+The verifier has a container of its own, without network. It grades `/work/repo`
+and discards everything else that comes from the agent. Ten gates run in order: file
 integrity, configuration and import checks, the visible tests, the held-out
 tests, both together, and a judge.
 
 The judge is the one that decides. It writes input files from counts it has just
 chosen, runs the agent's code on them in a separate process, and compares the
-report with those counts. It prints its seed, so a run can be repeated.
+report with those counts. It prints its seed in
+`verifier/test-stdout.txt`; `--ve VERIFY_SEED=<seed>` repeats a run.
 
 The agent's code runs as an unprivileged user that cannot write the reward. Before
 this task was published, its grader was attacked with forged reports, a patched

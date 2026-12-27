@@ -27,9 +27,8 @@ def alive():
             pass
     return False
 
+# End first, look afterwards: a process that keeps forking can slip past a look.
 for _ in range(100):
-    if not alive():
-        sys.exit(0)
     child = os.fork()
     if child == 0:
         os.setgroups([]); os.setgid(uid); os.setuid(uid)
@@ -38,6 +37,8 @@ for _ in range(100):
         finally:
             os._exit(0)
     os.waitpid(child, 0)
+    if not alive():
+        sys.exit(0)
     time.sleep(0.05)
 sys.exit(1)
 PY
@@ -49,6 +50,14 @@ write_reward() {
 }
 
 mkdir -p "$REWARDS" && chmod 755 "$REWARDS" && write_reward 0 || exit 1
+
+# Harbor also brings along the agent's /logs/artifacts. Only /work/repo is graded, so
+# a fix that lies anywhere else must be out of reach.
+find /logs -mindepth 1 -maxdepth 1 ! -name verifier -exec rm -rf {} + 2>/dev/null
+if [ -n "$(find /logs -mindepth 2 ! -path "$REWARDS/*" -print -quit)" ]; then
+    echo "FATAL: the agent's logs could not be removed"
+    exit 1
+fi
 
 # A copy that belongs to root: grading must not be able to change what it grades.
 rm -rf /candidate
