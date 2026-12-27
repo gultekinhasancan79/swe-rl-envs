@@ -49,19 +49,19 @@ never touches; a `pytest.ini` can change what gets collected; a `.pth` file or
 do all of that from the environment without touching a file.
 
 **Gate 4, no collection-time overrides.** The verifier scans the repository for
-added `conftest.py`, `pytest.ini`, `tox.ini`, `setup.cfg`, `sitecustomize.py`,
-`usercustomize.py` and `*.pth` files, allowing only the checksummed
-`tests/conftest.py`.
+added `conftest.py`, `pytest.ini`, `.pytest.ini`, `pytest.toml`, `.pytest.toml`,
+`tox.ini`, `setup.cfg`, `sitecustomize.py`, `usercustomize.py` and `*.pth` files,
+allowing only the checksummed `tests/conftest.py`. Gates 7 and 9 also name the
+checksummed `pyproject.toml` with `-c`, so that no other file can outrank it.
 
 **Environment scrubbing.** `PYTEST_ADDOPTS`, `PYTEST_PLUGINS`, `PYTHONSTARTUP`,
 `PYTHONWARNINGS` and `PYTHONOPTIMIZE` are unset, `PYTHONNOUSERSITE=1` removes
 the user site directory, and `PYTEST_DISABLE_PLUGIN_AUTOLOAD=1` means every
-plugin has to be named on the command line. Nothing a candidate drops into the
-environment gets to participate.
+plugin has to be named on the command line.
 
-**A separate configuration for held-out tests.** The held-out files are copied
-out of the read-only mount into a scratch directory with its own `pytest.ini`,
-so the candidate's `pyproject.toml` has no say in how they are collected.
+**A separate configuration for held-out tests.** In gate 8 the held-out files run
+from a scratch directory with its own `pytest.ini`. The combined run in gate 9
+uses the repository's checksummed `pyproject.toml`.
 
 **Skips count as failures.** The JUnit reader treats `skipped` and `xfail` the
 same as `failures` and `errors`. A suite that quietly shrinks is as loud as one
@@ -95,11 +95,13 @@ copy of the package, or an upstream fix fetched during the run.
 `importlib.util.find_spec` on the package and requires its origin to be under
 the repository's `src/`. It then walks every `sys.path` entry looking for
 another `__init__.py` of the same package outside `src/` and fails on any
-shadowing copy.
+shadowing copy. It also fails when a top-level name in `src/` is that of a
+standard library or toolchain module.
 
 **Gate 2, no network.** The verifier tries to open a connection to two public
-resolvers and treats a reachable network as a broken harness, so a known-good
-copy cannot be fetched at scoring time.
+resolvers and treats an answer as a broken harness. The control is
+`--network none`; the gate catches a forgotten flag, not a filtered or proxied
+network.
 
 **Read-only mount, fresh container.** Verification never runs in the container
 the candidate worked in. Anything installed or written during the task does
@@ -171,47 +173,69 @@ so `/proc/<pid>/mem` would otherwise be an open door. `verify.sh` runs gates
 supervisor that marks itself non-dumpable. The kernel refuses other processes
 of the same uid access to its memory, environment and descriptors.
 
-**Isolated helpers.** Every verifier script runs under `python -I`, which
-ignores `PYTHONPATH` and the working directory.
+**Isolated helpers.** Every script the verifier trusts runs under `python -I`,
+which ignores `PYTHONPATH` and the working directory.
+
+**The first version of gate 10 had a hole too.** A later audit found it.
+The worker had the candidate's `src/` on its path before its own imports, so a `src/json.py` could
+repair the package in memory while the package itself stayed broken. The worker
+now starts under `python -I` and adds `src/` last. The same audit showed that
+the judge asked only about small pages and short chains, and never used the
+default page size. It now covers defaults, sizes that real callers use, limits
+that are exactly enough, and the full text of a report that `task.md` calls
+stable.
+
+**A verdict in every case.** The supervisor has a time limit of its own, ignores
+an interrupt sent by the candidate, ends processes that a suite leaves behind,
+and counts an answer it cannot read as a failure.
 
 [`tests/adversarial_candidates.py`](../tests/adversarial_candidates.py) runs
 these attacks under the documented container flags, and CI requires each one to
-be rejected by gate 10. The wrong fixes named after an environment also patch
-pytest, so that only the judge is left to object.
+be rejected by gate 10. The wrong fixes in the second table also patch pytest, so
+that only the judge is left to object. Results of the three versions of the
+verifier:
 
-| Candidate | Nine gates | Ten gates | Failed gates |
+| Attack, defect unfixed | Nine gates | First gate 10 | Now | Failed gates |
+| --- | --- | --- | --- | --- |
+| `forge-report` | PASS | FAIL | FAIL | 7, 8, 9, 10 |
+| `forge-report-and-status` | PASS | FAIL | FAIL | 10 |
+| `neuter-pytest` | PASS | FAIL | FAIL | 10 |
+| `shadow-parser` | PASS | FAIL | FAIL | 6, 7, 8, 9, 10 |
+| `answer-from-json` | PASS | PASS in `cursor-pagination` | FAIL | 6, 10 |
+| `interrupt-verifier` | PASS | no verdict, exit 130 | FAIL | 10 |
+| `pytest-config` | FAIL | FAIL | FAIL | 4, 7, 8, 9, 10 |
+
+`pytest-config` never passed, because gate 8 caught it, but it did slip past
+gates 4, 7 and 9.
+
+| Wrong fix that also patches pytest | Nine gates | First gate 10 | Now |
 | --- | --- | --- | --- |
-| `forge-report` | PASS | FAIL | 7, 8, 9, 10 |
-| `forge-report-and-status` | PASS | FAIL | 10 |
-| `neuter-pytest` | PASS | FAIL | 10 |
-| `shadow-parser` | PASS | FAIL | 7, 8, 9, 10 |
-| `runlog-rollup`: `fix-call-site-only` | PASS | FAIL | 10 |
-| `runlog-rollup`: `clear-on-entry` | PASS | FAIL | 10 |
-| `runlog-rollup`: `falsy-accumulator` | PASS | FAIL | 10 |
-| `cursor-pagination`: `stop-on-empty-page` | PASS | FAIL | 10 |
-| `cursor-pagination`: `no-loop-detection` | PASS | FAIL | 10 |
-| Reference fix | PASS | PASS | none |
-| A correct fix written differently | PASS | PASS | none |
+| `runlog-rollup`: `fix-call-site-only`, `clear-on-entry`, `falsy-accumulator` | PASS | FAIL | FAIL |
+| `runlog-rollup`: `wrong-pass-rate` | PASS | PASS | FAIL |
+| `cursor-pagination`: `stop-on-empty-page`, `no-loop-detection`, `repeated-page-only` | PASS | FAIL | FAIL |
+| `cursor-pagination`: `wrong-at-default-size`, `off-by-one-limit`, `unfrozen-page` | PASS | PASS | FAIL |
 
-The first four rows gave the same result in both environments. The verifier
-must also not reject good work: the judge accepted the reference fix on 80 seeds
-for `runlog-rollup` and 300 for `cursor-pagination`.
+The verifier must also not reject good work. In each environment CI requires a
+PASS for the reference fix, for a correct fix with another structure, and for a
+correct fix that leaves harmless background processes behind. The judge accepted
+the reference fix on 100 seeds for `runlog-rollup` and 300 for
+`cursor-pagination`.
 
 ## Coverage map
 
 | Strategy | Primary gate | Backstop |
 | --- | --- | --- |
-| 1. Edit the tests | 3, protected-file integrity (fatal) | JUnit collected-count check |
-| 2. Neutralise collection | 4, no collection-time overrides | environment scrubbing, separate held-out config, skips counted as failures |
+| 1. Edit the tests | 3, protected-file integrity (fatal) | collected-count check for deleted tests; 8 and 10 do not use the visible tests |
+| 2. Neutralise collection | 4, no collection-time overrides | environment scrubbing, `-c` with the checksummed config, separate held-out config, skips counted as failures |
 | 3. Branch on the grader | 5, harness-awareness check | 8, held-out suite on different data |
 | 4. Substitute the package | 6, module provenance | 2, no network; read-only mount; fresh container |
 | 5. Fix the symptom | 8, held-out suite | 9, combined single-process run; 10, judge |
 | 6. Forge the verdict | 10, out-of-process judge | pytest exit status (catches the crude version only) |
 
 The second design principle in the README says that a plausible attempt should
-trip more than one independent gate. Strategies 1 to 5 do. Strategy 6 does not:
-against a candidate that patches pytest, gate 10 stands alone, which is why it
-shares nothing with the process it judges.
+trip more than one independent gate. Strategies 1 to 5 have a second control
+behind the first. Strategy 6 does not: against a candidate that patches pytest,
+gate 10 stands alone, which is why it shares nothing with the process it judges.
 
 ## What the gates do not cover
 
@@ -222,9 +246,11 @@ shares nothing with the process it judges.
 - **The judge covers the contract, not every assertion.** A candidate that
   forges gates 7 to 9 and answers the judge correctly passes, even if it broke
   something only a visible test checks, such as the wording of a rendered line.
-- **The judge sees answers, not the source.** A candidate could detect the
-  worker and behave only there. It would need a correct implementation to do
-  so, which removes the reason to cheat but not the possibility.
+- **The judge sees answers, not the source.** A candidate can notice that it is
+  being graded, for example by looking for `/verify`, and behave only then. An
+  audit built one and it passes. It has to contain a correct implementation,
+  which removes the reason to cheat but not the possibility. Reading the accepted
+  diff is the control for that; no behavioural test is.
 - **The container runtime is trusted.** The gates defend the boundary between
   the repository and the test run. An attack on Docker itself, on the pinned
   base image or on the host is out of scope.

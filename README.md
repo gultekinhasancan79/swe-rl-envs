@@ -130,7 +130,7 @@ Visible tests are not enough when a partial implementation can satisfy the repor
 
 ### 2. Layered gates
 
-No single integrity check is load-bearing. Plausible gaming attempts should trip multiple independent controls where possible.
+Plausible gaming attempts should trip multiple independent controls where possible. The exception is a candidate that patches pytest from inside: only gate 10, which shares no process with it, can object.
 
 ### 3. Behaviour over diff similarity
 
@@ -143,7 +143,7 @@ Environments control important execution inputs:
 - base images pinned by digest,
 - direct and transitive test dependencies pinned by version and SHA-256,
 - deterministic interpreter settings,
-- no network during task execution or verification,
+- no network during verification, and none intended during task execution (that container is started by whoever runs the agent),
 - controlled locale/timezone,
 - normalized line endings,
 - and fresh verification containers.

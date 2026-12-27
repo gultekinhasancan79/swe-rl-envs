@@ -97,12 +97,15 @@ def test_short_page_does_not_hide_cursor_loop():
 
 def test_short_pages_still_respect_max_pages():
     sequence = count(1)
+    calls = []
 
     def fetch(cursor, page_size):
+        calls.append(cursor)
         return Page((f"item-{next(sequence)}",), f"cursor-{next(sequence)}")
 
     with pytest.raises(PaginationError, match="max_pages=2"):
         collect_all(fetch, page_size=10, max_pages=2)
+    assert len(calls) == 2
 
 
 def test_generated_short_pages_collect_all_runtime_values():
@@ -138,3 +141,4 @@ def test_full_pages_with_terminal_cursor_remain_supported():
     )
 
     assert collect_all(fetch, page_size=2) == ["a", "b", "c", "d"]
+    assert collect_all(fetch, page_size=2, max_pages=2) == ["a", "b", "c", "d"]

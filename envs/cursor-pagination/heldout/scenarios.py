@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from supervisor import Violation, clip, expect
 
+DEFAULT_PAGE_SIZE = 100
 ALPHABET = "abcdefghijklmnopqrstuvwxyz0123456789-_/=+ é✓"
 
 
@@ -35,7 +36,8 @@ def walk(worker, backend, options: dict) -> tuple[dict, int]:
     message = worker.ask({"collect": options})
     due, fetches = None, 0
     while "fetch" in message:
-        expect(message["fetch"], [due, options["page_size"]], "fetch arguments")
+        expect(message["fetch"], [due, options.get("page_size", DEFAULT_PAGE_SIZE)],
+               "fetch arguments")
         fetches += 1
         if fetches > 200:
             raise Violation("kept fetching without end")
@@ -52,9 +54,13 @@ def expect_error(message: dict, kind: str, text: str) -> None:
 
 def collects_everything(sizes_for):
     def scenario(worker, rng, sandbox) -> None:
-        page_size = rng.randint(2, 8)
+        # Small sizes, sizes real callers use, and the default left unsaid.
+        page_size = rng.choice([rng.randint(2, 8), rng.randint(9, 250), DEFAULT_PAGE_SIZE])
+        options = {} if page_size == DEFAULT_PAGE_SIZE else {"page_size": page_size}
         chain = build_chain(rng, sizes_for(rng, page_size))
-        message, fetches = walk(worker, chain.__getitem__, {"page_size": page_size})
+        if rng.random() < 0.3:
+            options["max_pages"] = len(chain)  # exactly enough
+        message, fetches = walk(worker, chain.__getitem__, options)
         wanted = [item for page, _ in chain.values() for item in page]
         expect(message, {"returned": wanted, "type": "list"}, "collected items")
         expect(fetches, len(chain), "number of fetches")
@@ -65,8 +71,12 @@ def mixed(rng, size):
     return [rng.randint(0, size) for _ in range(rng.randint(2, 9))]
 
 
+def many(rng, size):
+    return [rng.randint(0, min(size, 4)) for _ in range(rng.randint(30, 150))]
+
+
 def full(rng, size):
-    return [size] * rng.randint(2, 6)
+    return [size] * rng.randint(2, 4)
 
 
 def short(rng, size):
@@ -102,8 +112,24 @@ def cursor_loop(worker, rng, sandbox) -> None:
     last = list(chain)[-1]
     target = rng.choice([cursor for cursor in chain if cursor is not None])
     chain[last] = (chain[last][0], target)
-    message, _ = walk(worker, chain.__getitem__, {"page_size": page_size})
+    # The limit lets a candidate that only reports the loop at the end do so.
+    message, _ = walk(worker, chain.__getitem__, {"page_size": page_size, "max_pages": 50})
     expect_error(message, "PaginationError", "cursor loop")
+
+
+def long_cursor_loop(worker, rng, sandbox) -> None:
+    """A loop over several pages, which a check for a repeated page misses."""
+    chain = build_chain(rng, [rng.randint(0, 3) for _ in range(rng.randint(4, 9))])
+    cursors = list(chain)
+    chain[cursors[-1]] = (items(rng, 1), cursors[1])
+    message, _ = walk(worker, chain.__getitem__, {"page_size": 3, "max_pages": 50})
+    expect_error(message, "PaginationError", "cursor loop")
+
+
+def page_snapshot(worker, rng, sandbox) -> None:
+    values, cursor = items(rng, rng.randint(1, 5)), rng.choice([None, token(rng)])
+    expect(worker.ask({"snapshot": values, "next_cursor": cursor}),
+           {"items": values, "frozen": True, "next_cursor": cursor}, "Page.from_iterable")
 
 
 def page_limit(worker, rng, sandbox) -> None:
@@ -134,6 +160,7 @@ def not_a_page(worker, rng, sandbox) -> None:
 
 SCENARIOS = [
     *[("mixed page sizes", collects_everything(mixed))] * 12,
+    *[("many pages", collects_everything(many))] * 3,
     *[("full pages", collects_everything(full))] * 3,
     *[("short pages", collects_everything(short))] * 5,
     *[("empty pages between", collects_everything(empty_between))] * 4,
@@ -141,10 +168,12 @@ SCENARIOS = [
     *[("empty last page", collects_everything(empty_last))] * 3,
     *[("single page", collects_everything(single))] * 3,
     ("empty string cursor", empty_string_cursor),
-    *[("cursor loop", cursor_loop)] * 6,
+    *[("cursor loop", cursor_loop)] * 5,
+    *[("cursor loop over several pages", long_cursor_loop)] * 2,
     *[("page limit", page_limit)] * 4,
     ("invalid arguments", bad_arguments),
     ("invalid fetcher result", not_a_page),
+    ("page built from an iterable", page_snapshot),
     # Again at the end, so that the calls above cannot have left state behind.
     *[("mixed page sizes", collects_everything(mixed))] * 4,
 ]

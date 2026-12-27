@@ -2,7 +2,9 @@
 
 It only translates JSON lines into calls. The supervisor serves the pages one
 request at a time and keeps the expected results to itself, so nothing here is
-worth tampering with: the answers still have to be right.
+worth tampering with: the answers still have to be right. It starts under
+``python -I`` and adds the candidate's directory, its only argument, after its
+own imports.
 """
 
 from __future__ import annotations
@@ -17,7 +19,11 @@ def main() -> None:
     os.dup2(2, 1)  # a stray print() in the candidate must not corrupt a reply
     requests = sys.stdin
 
-    from pagewalk import Page, collect_all
+    sys.path.append(sys.argv[1])
+    from pagewalk import Page, PaginationError, collect_all
+
+    # By identity and not by name, as pytest.raises and == do in the test suites.
+    kinds = {"PaginationError": PaginationError, "ValueError": ValueError, "TypeError": TypeError}
 
     def reply(message: dict) -> None:
         replies.write(json.dumps(message) + "\n")
@@ -31,16 +37,25 @@ def main() -> None:
         return Page(tuple(answer["items"]), answer["next_cursor"])
 
     for line in iter(requests.readline, ""):
-        options = json.loads(line)["collect"]
+        request = json.loads(line)
+        if "snapshot" in request:
+            source = list(request["snapshot"])
+            page = Page.from_iterable(source, next_cursor=request["next_cursor"])
+            source.append("added after the page was built")
+            reply({"items": list(page.items), "frozen": isinstance(page.items, tuple),
+                   "next_cursor": page.next_cursor})
+            continue
+        options = request["collect"]
         try:
             value = collect_all(fetch, **options)
         except Exception as error:
             reply({
-                "raised": [cls.__name__ for cls in type(error).__mro__],
-                "message": str(error),
+                "raised": [name for name, kind in kinds.items() if isinstance(error, kind)],
+                "message": "\n".join([str(error), *getattr(error, "__notes__", ())]),
             })
         else:
-            reply({"returned": value, "type": type(value).__name__})
+            reply({"returned": value,
+                   "type": "list" if isinstance(value, list) else type(value).__name__})
 
 
 if __name__ == "__main__":

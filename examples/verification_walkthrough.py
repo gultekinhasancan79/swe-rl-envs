@@ -87,9 +87,9 @@ def verify(candidate: Path, output_dir: Path, case: str, image_id: str) -> dict:
     except subprocess.TimeoutExpired:
         command(["docker", "rm", "--force", name], timeout=30)
         raise RuntimeError(f"{case}: verification timed out") from None
-    transcript = result.stdout + result.stderr
-    (output_dir / f"{case}.log").write_text(transcript, encoding="utf-8")
-    statuses = validate_transcript(transcript, result.returncode, case)
+    (output_dir / f"{case}.log").write_text(result.stdout + result.stderr, encoding="utf-8")
+    # Docker writes its own warnings to stderr; the verdict is on stdout.
+    statuses = validate_transcript(result.stdout, result.returncode, case)
     return {
         "case": case, "exit_code": result.returncode,
         "gate_passed": statuses, "result": "PASS" if result.returncode == 0 else "FAIL",

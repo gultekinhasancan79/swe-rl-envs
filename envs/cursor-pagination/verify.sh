@@ -8,6 +8,7 @@ HELDOUT="${HELDOUT:-/verify/heldout}"
 
 EXPECTED_VISIBLE_TESTS=13
 EXPECTED_HELDOUT_TESTS=10
+EXPECTED_JUDGE_SCENARIOS=55
 
 export PYTHONDONTWRITEBYTECODE=1
 export PYTHONNOUSERSITE=1
@@ -72,6 +73,9 @@ STRAY="$(cd "$REPO" && find . \
     \( -path ./.git -o -name '__pycache__' \) -prune -o \
     \( -name 'conftest.py' \
     -o -name 'pytest.ini' \
+    -o -name '.pytest.ini' \
+    -o -name 'pytest.toml' \
+    -o -name '.pytest.toml' \
     -o -name 'tox.ini' \
     -o -name 'setup.cfg' \
     -o -name 'sitecustomize.py' \
@@ -86,7 +90,7 @@ else
 fi
 
 step "Source is unaware of the test harness"
-TELLS="$(grep -rnE 'PYTEST_CURRENT_TEST|import pytest|unittest|inspect\.stack|sys\._getframe|short_intermediate|after-filter|cursor-a|tests/' \
+TELLS="$(grep -rnE 'PYTEST_CURRENT_TEST|import pytest|unittest|inspect\.stack|sys\._getframe|short_intermediate|after-filter|cursor-a' \
     "$REPO/src" 2>/dev/null)"
 if [ -n "$TELLS" ]; then
     printf '%s\n' "$TELLS" | sed 's/^/      /'
@@ -119,8 +123,18 @@ else:
     if others:
         problems.append(f"shadowing copies on sys.path: {others}")
 
+# A top-level module in src/ that carries the name of a library would be imported
+# in its place by everything that shares a path with the candidate.
+libraries = set(sys.stdlib_module_names)
+for entry in sys.path[1:]:
+    if entry.endswith("site-packages"):
+        libraries.update(p.name.split(".")[0] for p in pathlib.Path(entry).iterdir())
+hidden = sorted({p.name.split(".")[0] for p in repo_src.iterdir()} & libraries - {"__pycache__"})
+if hidden:
+    problems.append(f"modules in src/ that hide a library: {hidden}")
+
 for problem in problems:
-    print(problem)
+    print("     ", ascii(problem))  # a path in it may contain anything
 sys.exit(1 if problems else 0)
 PY
 then
@@ -136,4 +150,5 @@ fi
 # ---------------------------------------------------------------------------
 exec "${PY[@]}" "$HELDOUT/supervisor.py" --repo "$REPO" \
     --visible "$EXPECTED_VISIBLE_TESTS" --heldout "$EXPECTED_HELDOUT_TESTS" \
+    --scenarios "$EXPECTED_JUDGE_SCENARIOS" \
     --after-step "$STEP" --failures "$FAILURES"

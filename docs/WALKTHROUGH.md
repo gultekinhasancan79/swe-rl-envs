@@ -87,8 +87,8 @@ The partial candidate fails two held-out checks:
 
 The combined run repeats the visible and held-out suites in one interpreter;
 it is not another independent set of 23 test cases. The judge gate adds
-generated scenarios answered by the candidate in a separate process; its inputs
-differ on every run and the log prints the seed. Gate counts describe this
+generated scenarios answered by the candidate in a separate process. Its inputs
+differ on every run, and the log prints the seed. Gate counts describe this
 walkthrough, not a fractional reward: the authoritative verifier returns
 binary `PASS` or `FAIL`.
 

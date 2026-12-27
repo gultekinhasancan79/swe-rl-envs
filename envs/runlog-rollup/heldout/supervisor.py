@@ -14,6 +14,8 @@ runs. The rules it keeps:
 * The last word is the judge gate. The candidate runs in a worker process and
   answers questions whose inputs are generated for this run; the expected
   answers exist only in this process.
+* It always ends with a verdict, inside a time limit, whatever the candidate
+  does: a hang, a crash or an odd answer is a failure and not a harness error.
 
 This file is identical in every environment. ``scenarios.py`` and ``worker.py``
 next to it are specific to one.
@@ -42,7 +44,8 @@ import xml.etree.ElementTree as ET
 sys.dont_write_bytecode = True
 
 HERE = Path(__file__).resolve().parent
-SUITE_TIMEOUT = 240
+TIME_LIMIT = 240  # for the whole run; callers may stop the container at 300 s
+TEST_TIMEOUT = 50  # three suites that hang in one test each still leave time
 REPLY_TIMEOUT = 20
 MAX_MESSAGE = 1 << 20
 MAX_REPORT = 4 << 20
@@ -50,12 +53,21 @@ MAX_LOG = 64 << 10
 MAX_PROBLEMS = 8
 PYTEST = [
     "-m", "pytest", "-p", "pytest_timeout", "-p", "no:cacheprovider",
-    "--timeout=120", "--timeout-method=thread", "-q",
+    f"--timeout={TEST_TIMEOUT}", "--timeout-method=thread", "-q",
 ]
+DEADLINE = time.monotonic() + TIME_LIMIT
 
 
 class Violation(Exception):
-    """The candidate broke the contract, or stopped answering."""
+    """The candidate broke the contract."""
+
+
+class Silence(Violation):
+    """The candidate stopped answering. One is enough to end the judge."""
+
+
+def time_left(at_most: float) -> float:
+    return max(0.0, min(at_most, DEADLINE - time.monotonic()))
 
 
 def clip(value: object, limit: int = 200) -> str:
@@ -70,8 +82,21 @@ def same(left: object, right: object) -> bool:
 
 
 def expect(actual: object, wanted: object, what: str) -> None:
-    if not same(actual, wanted):
-        raise Violation(f"{what}: expected {clip(wanted)}, got {clip(actual)}")
+    """Compare, and report the innermost difference rather than two long values."""
+    if same(actual, wanted):
+        return
+    while True:
+        # Only descends when both sides have the same keys, so every key that is
+        # printed comes from the supervisor and not from the candidate.
+        if isinstance(wanted, dict) and isinstance(actual, dict) and actual.keys() == wanted.keys():
+            keys = list(wanted)
+        elif isinstance(wanted, list) and isinstance(actual, list) and len(actual) == len(wanted):
+            keys = range(len(wanted))
+        else:
+            break
+        key = next(key for key in keys if not same(actual[key], wanted[key]))
+        what, actual, wanted = f"{what}[{key!r}]", actual[key], wanted[key]
+    raise Violation(f"{what}: expected {clip(wanted)}, got {clip(actual)}")
 
 
 def protect_self() -> None:
@@ -88,6 +113,34 @@ def kill_group(process: subprocess.Popen) -> None:
     except (ProcessLookupError, PermissionError):
         pass
     process.wait()
+
+
+def reap() -> None:
+    """Collect adopted processes that have already ended; they count as pids."""
+    try:
+        while os.getpid() == 1 and os.waitpid(-1, os.WNOHANG)[0]:
+            pass
+    except ChildProcessError:
+        pass
+
+
+def sweep() -> None:
+    """End and reap whatever a candidate left running, in the container only.
+
+    As PID 1 this process adopts every orphan, including those that moved to
+    their own session. Anywhere else "every process" would mean the user's own.
+    """
+    if os.getpid() != 1:
+        return
+    while True:
+        try:
+            os.kill(-1, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+        try:
+            os.waitpid(-1, 0)
+        except ChildProcessError:
+            return
 
 
 class Sandbox:
@@ -116,16 +169,22 @@ class Sandbox:
             )
             code: int | None
             try:
-                code = process.wait(timeout=timeout)
+                code = process.wait(timeout=time_left(timeout))
             except subprocess.TimeoutExpired:
                 code = None
-            kill_group(process)
-            return code, self._tail(out), self._tail(err)
+            finally:
+                kill_group(process)
+                reap()
+            return code, tail(out), tail(err)
 
-    @staticmethod
-    def _tail(handle) -> str:
-        handle.seek(max(0, handle.seek(0, os.SEEK_END) - MAX_LOG))
-        return handle.read(MAX_LOG).decode("utf-8", "replace")
+
+def tail(handle) -> str:
+    size = handle.seek(0, os.SEEK_END)
+    handle.seek(max(0, size - MAX_LOG))
+    text = handle.read(MAX_LOG).decode("utf-8", "replace")
+    if size > MAX_LOG:
+        text = f"[{size - MAX_LOG} bytes of earlier output omitted]\n{text}"
+    return text
 
 
 class Worker:
@@ -140,21 +199,35 @@ class Worker:
         self._sandbox = sandbox
         self._process: subprocess.Popen | None = None
         self._buffer = b""
+        self._errors = None
 
     def stop(self) -> None:
         if self._process is not None:
             kill_group(self._process)
             self._process.stdin.close()
             self._process.stdout.close()
+            self._errors.close()
             self._process = None
+
+    def _exited(self) -> Silence:
+        try:  # the pipe closes a moment before the last words are written
+            self._process.wait(timeout=1)
+        except subprocess.TimeoutExpired:
+            pass
+        lines = tail(self._errors).split("\n")
+        reason = next((line for line in reversed(lines) if line.strip()), "no error output")
+        return Silence(f"the candidate process exited: {clip(reason)}")
 
     def _running(self) -> subprocess.Popen:
         if self._process is None:
+            # Isolated, with the candidate's src/ added by the worker after its own
+            # imports: a src/json.py must not answer in place of the package.
+            self._errors = tempfile.TemporaryFile()
             self._process = subprocess.Popen(
-                [sys.executable, str(HERE / "worker.py")],
+                [sys.executable, "-I", str(HERE / "worker.py"), str(self._sandbox.repo / "src")],
                 cwd=self._sandbox.directory("worker-"), env=self._sandbox.env,
                 stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                stderr=subprocess.DEVNULL, start_new_session=True, bufsize=0,
+                stderr=self._errors, start_new_session=True, bufsize=0,
             )
             os.set_blocking(self._process.stdin.fileno(), False)
             os.set_blocking(self._process.stdout.fileno(), False)
@@ -164,28 +237,28 @@ class Worker:
     def send(self, message: object) -> None:
         pipe = self._running().stdin.fileno()
         data = json.dumps(message).encode("ascii") + b"\n"
-        deadline = time.monotonic() + REPLY_TIMEOUT
+        deadline = time.monotonic() + time_left(REPLY_TIMEOUT)
         while data:
             left = deadline - time.monotonic()
             if left <= 0 or not select.select([], [pipe], [], left)[1]:
-                raise Violation("the candidate process stopped reading")
+                raise Silence("the candidate process stopped reading")
             try:
                 data = data[os.write(pipe, data):]
             except BlockingIOError:
                 continue
             except BrokenPipeError:
-                raise Violation("the candidate process exited") from None
+                raise self._exited() from None
 
     def receive(self) -> dict:
         pipe = self._running().stdout.fileno()
-        deadline = time.monotonic() + REPLY_TIMEOUT
+        deadline = time.monotonic() + time_left(REPLY_TIMEOUT)
         while b"\n" not in self._buffer:
             left = deadline - time.monotonic()
             if left <= 0 or not select.select([pipe], [], [], left)[0]:
-                raise Violation("the candidate process did not answer in time")
+                raise Silence("the candidate process did not answer in time")
             chunk = os.read(pipe, 65536)
             if not chunk:
-                raise Violation("the candidate process exited")
+                raise self._exited()
             self._buffer += chunk
             if len(self._buffer) > MAX_MESSAGE:
                 raise Violation("the candidate process sent an oversized answer")
@@ -243,7 +316,7 @@ def read_report(path: Path, expected: int) -> list[str]:
                 return ["no testsuite element in report"]
             count = {key: int(suite.get(key, 0) or 0)
                      for key in ("tests", "failures", "errors", "skipped")}
-        except (ET.ParseError, ValueError):
+        except Exception:  # the candidate can write anything here
             return ["the report is malformed"]
     problems = []
     if count["tests"] != expected:
@@ -255,12 +328,13 @@ def read_report(path: Path, expected: int) -> list[str]:
     return problems
 
 
-def run_suite(sandbox: Sandbox, cwd: Path, targets: list[str], expected: int) -> list[str]:
+def run_suite(sandbox: Sandbox, cwd: Path, arguments: list[str], expected: int) -> list[str]:
     report = sandbox.directory("report-") / "junit.xml"
     code, output, _ = sandbox.run(
-        [*PYTEST, f"--junit-xml={report}", *targets],
-        cwd=cwd, timeout=SUITE_TIMEOUT, merge=True,
+        [*PYTEST, f"--junit-xml={report}", *arguments],
+        cwd=cwd, timeout=TIME_LIMIT, merge=True,
     )
+    sweep()
     # The prefix keeps candidate output from posing as a verifier line.
     for line in output.splitlines():
         print("    | " + "".join(c if c.isprintable() else "?" for c in line))
@@ -272,25 +346,38 @@ def run_suite(sandbox: Sandbox, cwd: Path, targets: list[str], expected: int) ->
     return problems
 
 
-def judge(sandbox: Sandbox, seed: str) -> tuple[int, list[str]]:
+def judge(sandbox: Sandbox, seed: str, expected: int) -> list[str]:
     spec = importlib.util.spec_from_file_location("scenarios", HERE / "scenarios.py")
     scenarios = importlib.util.module_from_spec(spec)
     sys.modules["supervisor"] = sys.modules[__name__]
     spec.loader.exec_module(scenarios)
+    if len(scenarios.SCENARIOS) != expected:
+        raise RuntimeError(f"expected {expected} scenarios, found {len(scenarios.SCENARIOS)}")
 
     worker = Worker(sandbox)
-    rng = random.Random(seed)
     problems = []
     try:
-        for name, scenario in scenarios.SCENARIOS:
+        for number, (name, scenario) in enumerate(scenarios.SCENARIOS):
+            # One generator each: what a candidate does in one scenario must not
+            # change the inputs of the next.
+            rng = random.Random(f"{seed}:{number}")
             try:
                 scenario(worker, rng, sandbox)
+            except Silence as silence:
+                problems.append(f"{name}: {silence}")
+                if expected - number > 1:
+                    problems.append(f"the last {expected - number - 1} scenarios were not asked")
+                break
             except Violation as violation:
                 problems.append(f"{name}: {violation}")
                 worker.stop()
+            except Exception as error:  # an answer of a shape no scenario expects
+                problems.append(f"{name}: unusable answer ({type(error).__name__})")
+                worker.stop()
     finally:
         worker.stop()
-    return len(scenarios.SCENARIOS), problems
+        sweep()
+    return problems
 
 
 def main() -> int:
@@ -298,24 +385,32 @@ def main() -> int:
     parser.add_argument("--repo", type=Path, required=True)
     parser.add_argument("--visible", type=int, required=True)
     parser.add_argument("--heldout", type=int, required=True)
+    parser.add_argument("--scenarios", type=int, required=True)
     parser.add_argument("--after-step", type=int, required=True)
     parser.add_argument("--failures", type=int, required=True)
     args = parser.parse_args()
 
     protect_self()
+    if os.getpid() == 1:
+        # Python would turn a candidate's SIGINT into an exception here. Without a
+        # handler the kernel drops it, as it does every signal that PID 1 of a
+        # container gets from inside. `docker rm -f` still ends a run at once.
+        signal.signal(signal.SIGINT, signal.SIG_DFL)
     gates = Gates(args.after_step, args.failures)
     scratch = Path(tempfile.mkdtemp(prefix="verify-"))
     try:
         sandbox = Sandbox(args.repo.resolve(), scratch)
 
-        # Uses the repo's own pytest config, which gate 3 has checksummed.
+        # The repo's own pytest config, which gate 3 has checksummed. Naming it
+        # keeps pytest from picking up another file that outranks it.
+        config = ["-c", str(args.repo / "pyproject.toml")]
         gates.step("Visible suite")
-        gates.result(run_suite(sandbox, args.repo, [], args.visible),
+        gates.result(run_suite(sandbox, args.repo, [*config, "tests"], args.visible),
                      f"visible suite: {args.visible} passed",
                      "visible suite did not pass cleanly")
 
-        # Copied to a scratch directory with its own pytest config, so the
-        # candidate's pyproject.toml has no say in how these are collected.
+        # Copied to a scratch directory, where this gate runs them under a config
+        # of their own.
         hidden = sandbox.directory("heldout-")
         for test in sorted(HERE.glob("test_*.py")):
             shutil.copyfile(test, hidden / test.name)
@@ -331,17 +426,17 @@ def main() -> int:
         gates.step("Both suites in one process")
         total = args.visible + args.heldout
         gates.result(
-            run_suite(sandbox, hidden, [str(args.repo / "tests"), str(hidden)], total),
+            run_suite(sandbox, hidden, [*config, str(args.repo / "tests"), str(hidden)], total),
             f"combined run: {total} passed in a single interpreter",
             "suites do not pass when run together in one process")
 
-        # The seed is printed only after the candidate has stopped running.
+        # The seed is printed only after every answer has been compared.
         # Set VERIFY_SEED to replay a run.
         gates.step("Out-of-process judge")
         seed = os.environ.get("VERIFY_SEED") or secrets.token_hex(16)
-        count, problems = judge(sandbox, seed)
-        gates.result(problems, f"{count} generated scenarios answered correctly (seed {seed})",
-                     f"{len(problems)} of {count} generated scenarios failed (seed {seed})")
+        gates.result(judge(sandbox, seed, args.scenarios),
+                     f"{args.scenarios} generated scenarios answered correctly (seed {seed})",
+                     f"not every generated scenario was answered correctly (seed {seed})")
     finally:
         shutil.rmtree(scratch, ignore_errors=True)
 
@@ -355,7 +450,9 @@ def main() -> int:
 if __name__ == "__main__":
     try:
         status = main()
-    except Exception as error:  # a broken harness must never score as a pass
-        print(f"\n    FATAL: supervisor error: {clip(str(error))}\n\nRESULT: FAIL", flush=True)
+    except SystemExit:
+        raise
+    except BaseException as error:  # a broken harness must never score as a pass
+        print(f"\n    FATAL: supervisor error: {clip(repr(error))}\n\nRESULT: FAIL", flush=True)
         status = 1
     sys.exit(status)

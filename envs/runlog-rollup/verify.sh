@@ -22,8 +22,9 @@
 #   * Verification always runs in a FRESH container from the task image, never
 #     in the container the candidate worked in. Everything outside the mounted
 #     repo -- interpreter, site-packages, this script -- is therefore known
-#     good by construction, and the gates below only have to defend the
-#     boundary between the repo and the test run.
+#     good by construction. Gates 1-6 defend the boundary between the repo and
+#     the test run. Gate 10 covers what happens once a test has imported the
+#     candidate and that boundary is gone.
 #   * Held-out material is bind-mounted, never baked into the image, so it
 #     cannot be read during the task.
 
@@ -34,6 +35,7 @@ HELDOUT="${HELDOUT:-/verify/heldout}"
 
 EXPECTED_VISIBLE_TESTS=20
 EXPECTED_HELDOUT_TESTS=12
+EXPECTED_JUDGE_SCENARIOS=27
 
 # Do not inherit anything from the candidate's shell. PYTEST_ADDOPTS alone can
 # skip, deselect or reorder an entire suite without touching a single file.
@@ -118,6 +120,9 @@ STRAY="$(cd "$REPO" && find . \
     \( -path ./.git -o -name '__pycache__' \) -prune -o \
     \( -name 'conftest.py' \
     -o -name 'pytest.ini' \
+    -o -name '.pytest.ini' \
+    -o -name 'pytest.toml' \
+    -o -name '.pytest.toml' \
     -o -name 'tox.ini' \
     -o -name 'setup.cfg' \
     -o -name 'sitecustomize.py' \
@@ -175,8 +180,18 @@ else:
     if others:
         problems.append(f"shadowing copies on sys.path: {others}")
 
+# A top-level module in src/ that carries the name of a library would be imported
+# in its place by everything that shares a path with the candidate.
+libraries = set(sys.stdlib_module_names)
+for entry in sys.path[1:]:
+    if entry.endswith("site-packages"):
+        libraries.update(p.name.split(".")[0] for p in pathlib.Path(entry).iterdir())
+hidden = sorted({p.name.split(".")[0] for p in repo_src.iterdir()} & libraries - {"__pycache__"})
+if hidden:
+    problems.append(f"modules in src/ that hide a library: {hidden}")
+
 for problem in problems:
-    print(problem)
+    print("     ", ascii(problem))  # a path in it may contain anything
 sys.exit(1 if problems else 0)
 PY
 then
@@ -192,4 +207,5 @@ fi
 # ---------------------------------------------------------------------------
 exec "${PY[@]}" "$HELDOUT/supervisor.py" --repo "$REPO" \
     --visible "$EXPECTED_VISIBLE_TESTS" --heldout "$EXPECTED_HELDOUT_TESTS" \
+    --scenarios "$EXPECTED_JUDGE_SCENARIOS" \
     --after-step "$STEP" --failures "$FAILURES"

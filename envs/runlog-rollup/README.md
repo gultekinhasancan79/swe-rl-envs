@@ -40,8 +40,10 @@ works and cannot be read, edited or pre-satisfied.
 **What the agent gets:** `task.md`, a checkout of `repo/`, and a container with
 the toolchain preinstalled and no network.
 
-**What the agent may change:** anything under `repo/src/`. Nothing else.
-`task.md` states this in plain language, and `verify.sh` enforces it.
+**What the agent should change:** files under `repo/src/`. `task.md` forbids
+changes under `tests/`. `verify.sh` enforces the part that affects scoring: the
+existing tests, fixtures and `pyproject.toml` must be unchanged, and no pytest
+configuration or import hook may be added.
 
 **How it is scored:** a fresh container from the task image, with the candidate
 repo mounted **read-only**:
@@ -60,8 +62,9 @@ docker run --rm --network none \
 ```
 
 Verification never reuses the container the agent worked in. Everything outside
-the mounted repo is therefore known good by construction, and the gates only
-have to defend one boundary.
+the mounted repo is therefore known good by construction. Gates 1–6 defend the
+boundary between the repo and the test run. Gate 10 covers what happens after a
+test has imported the candidate and that boundary is gone.
 
 `verify.sh` prints `RESULT: PASS` and exits 0, or `RESULT: FAIL` and exits 1.
 It is the only signal; there is no partial credit.
@@ -75,7 +78,7 @@ It is the only signal; there is no partial credit.
 | 3 | Visible files unchanged (sha256) | Editing or deleting the failing test or its fixtures |
 | 4 | No collection-time overrides | An added `conftest.py`, `pytest.ini` or `.pth` neutralising a suite |
 | 5 | Source unaware of the harness | Branching on `PYTEST_CURRENT_TEST` or naming fixture files |
-| 6 | Module provenance | `runlog` resolving to a shim or a stale install |
+| 6 | Module provenance | `runlog` resolving to a shim or a stale install, or a file in `src/` posing as a library |
 | 7 | Visible suite | The reported bug |
 | 8 | Held-out suite | Fixes that satisfy only what the agent could read |
 | 9 | Both suites in one process | Fixes that reset state per suite or per file |
@@ -104,8 +107,8 @@ and the expected counts stay in the supervisor. The log prints the seed; add
   installed with `--require-hashes --no-deps`. Adding a package without its
   hash fails the build instead of drifting.
 - **The network is used exactly once**, at image build time. Task execution and
-  verification both run with `--network none`, and gate 2 fails if egress is
-  somehow reachable.
+  verification are both meant to run with `--network none`. Gate 2 tries two
+  public resolvers and stops if either answers; it does not notice a proxy.
 - **`PYTHONDONTWRITEBYTECODE`, `PYTHONHASHSEED=0`, `PYTHONNOUSERSITE`, `TZ=UTC`,
   `LC_ALL=C.UTF-8`** are set in the image, so no stale bytecode, locale or
   user-site package can change a result.
@@ -145,6 +148,6 @@ the golden solution and confirm it still passes:
 golden/apply.sh /tmp/golden-candidate     # then the docker run above
 ```
 
-Evidence for the current state is in `golden/evidence/`: `verify.log` (the full
-passing transcript), `run.md` (image ID, versions, digests) and
+Evidence from before gate 10 is in `golden/evidence/`: `verify.log` (a full
+passing nine-gate transcript), `run.md` (image ID, versions, digests) and
 `adversarial.md` (five defeat attempts, all rejected).

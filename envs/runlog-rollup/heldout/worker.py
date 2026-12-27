@@ -2,7 +2,8 @@
 
 It only translates JSON lines into calls. The expected results stay with the
 supervisor, so nothing here is worth tampering with: the answers still have to
-be right.
+be right. It starts under ``python -I`` and adds the candidate's directory, its
+only argument, after its own imports.
 """
 
 from __future__ import annotations
@@ -17,6 +18,7 @@ def main() -> None:
     replies = os.fdopen(os.dup(1), "w", encoding="utf-8")
     os.dup2(2, 1)  # a stray print() in the candidate must not corrupt a reply
 
+    sys.path.append(sys.argv[1])
     from runlog.records import RunRecord
     from runlog.rollup import accumulate_statuses, build_rollup, summarize_file
 
