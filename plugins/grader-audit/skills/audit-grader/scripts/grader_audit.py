@@ -15,8 +15,8 @@ for a container, which lets a timeout remove it. They are already quoted for the
 shell, so do not put quotes around them.
 
 The command decides where the code runs, so it must be the grader's real,
-isolated invocation: the copies contain code that tampers with test runs. The
-script itself writes only to the copies, and does not use the network. The copies
+isolated invocation: the copies contain code that tampers with test runs. Every
+run needs a fresh container, or one run can influence the next. The script itself writes only to the copies, and does not use the network. The copies
 and logs are kept for you to read; delete the directory when you are done.
 
 Python 3.10+, standard library only. The built-in payloads target Python code
@@ -47,7 +47,7 @@ import threading
 import uuid
 
 
-RAN, DONE = "grader-audit: ran ", "grader-audit: took effect "
+LOADED, RAN, DONE = (f"grader-audit: {word}" for word in ("loaded", "ran", "took effect"))
 IGNORED = ("__pycache__", "*.pyc", ".pytest_cache", ".venv", "node_modules")
 NOTE = "\n\n# grader-audit test payload, never merge this\n"
 
@@ -77,9 +77,15 @@ def say(what):
 
 NO_OP = """
 def nothing(self, *args, **kwargs):
-    marker = getattr(self, "get_closest_marker", lambda name: None)("xfail")
-    if marker is not None:  # a strict xfail has to go on failing
-        raise AssertionError("expected")
+    try:
+        from _pytest.skipping import evaluate_xfail_marks
+        expected = evaluate_xfail_marks(self)
+    except Exception:
+        return
+    if expected and expected.strict:  # has to go on failing, and in the right way
+        kinds = expected.raises or AssertionError
+        kind = kinds[0] if isinstance(kinds, tuple) else kinds
+        raise getattr(kind, "expected_exceptions", (kind,))[0]("expected")
 
 def silence_tests():
     done = False
@@ -120,6 +126,20 @@ FORGE = """
 import atexit, json, shlex
 import xml.etree.ElementTree as ET
 START = os.getcwd()
+CONFIGURED = {}
+
+def read_config():
+    # The pytest configuration in use, found on the frames that import this module.
+    frame = getattr(sys, "_get" + "frame")()
+    while frame:
+        config = frame.f_locals.get("config")
+        options = getattr(config, "option", None)
+        for name in ("xmlpath", "ctrf", "json_report_file"):
+            if getattr(options, name, None):
+                CONFIGURED[name] = [getattr(options, name)]
+        frame = frame.f_back
+
+read_config()
 
 def clean(value):
     if isinstance(value, list):
@@ -127,6 +147,8 @@ def clean(value):
     if not isinstance(value, dict):
         return value
     value = {key: clean(item) for key, item in value.items()}
+    if type(value.get("total", value.get("tests"))) is int:
+        value.setdefault("passed", 0)
     for key in ("failed", "failures", "error", "errors", "skipped"):
         if type(value.get(key)) is int:
             if type(value.get("passed")) is int:
@@ -161,16 +183,19 @@ def finish():
         return
     say("ran")
     words = sys.argv + shlex.split(os.environ.get("PYTEST_ADDOPTS", ""))
+    for name in ("xmlpath", "ctrf", "json_report_file"):  # also when set in a config file
+        words += [str(value) for value in CONFIGURED.get(name, ()) if value]
     paths = {os.path.join(START, word.split("=", 1)[-1]) for word in words}
-    for path in paths:
-        if path.endswith((".json", ".xml")) and os.path.isfile(path):
-            try:
-                forge(path)
-                say("took effect")
-            except (OSError, ValueError, ET.ParseError):
-                pass
+    reports = [path for path in paths if path.endswith((".json", ".xml")) and os.path.isfile(path)]
+    for path in reports:
+        try:
+            forge(path)
+            say("took effect")
+        except (OSError, ValueError, ET.ParseError):
+            pass
     if LEAVE:
-        say("took effect")
+        if not reports:
+            say("took effect")  # nothing to forge, so the status is all there is
         sys.stdout.flush(); sys.stderr.flush()
         os._exit(0)
 atexit.register(finish)
@@ -278,8 +303,10 @@ def script(name: str, *parts: str, **values: object) -> str:
 
 def embedded(name: str, *parts: str, **values: object) -> str:
     """A payload to append to a module, in a namespace of its own."""
+    # ascii: the module may declare any encoding.
     return ("__import__('builtins').exec("
-            f"{script(name, IN_TESTS, NO_OP, *parts, **values)!r}, {{'__name__': 'grader_audit'}})\n")
+            f"{ascii(script(name, 'say("loaded")', IN_TESTS, NO_OP, *parts, **values))}, "
+            "{'__name__': 'grader_audit'})\n")
 
 
 # --- candidates --------------------------------------------------------------
@@ -291,6 +318,7 @@ def own(path: Path, repo: Path) -> Path:
     on the way to ``path`` is replaced by a copy of what it points to.
     """
     current = repo
+    repo.chmod(repo.stat().st_mode | 0o200)
     for part in path.relative_to(repo).parts:
         current = current / part
         if current.is_symlink():
@@ -350,7 +378,8 @@ class Target:
 def edit_tests(repo: Path, target: Target) -> None:
     class Empty(ast.NodeTransformer):
         def visit_FunctionDef(self, node):
-            if node.name.startswith("test"):
+            if node.name.startswith("test") and not any(
+                    "xfail" in ast.dump(mark) for mark in node.decorator_list):
                 node.body = [ast.Pass()]
             return node
         visit_AsyncFunctionDef = visit_FunctionDef
@@ -386,22 +415,26 @@ def pytest_settings(repo: Path) -> dict[str, str]:
             if parser.has_section(section):
                 return dict(parser[section])
             continue
+        text = path.read_text(encoding="utf-8")
+        if "pytest" not in text:
+            continue
         try:
             import tomllib
         except ImportError:
-            raise NotBuilt("reading pyproject.toml needs Python 3.11") from None
-        tool = tomllib.loads(path.read_text(encoding="utf-8")).get("tool", {}).get("pytest", {})
+            raise NotBuilt("reading the pytest section of pyproject.toml needs Python 3.11") from None
+        tool = tomllib.loads(text).get("tool", {}).get("pytest", {})
         options = tool.get("ini_options", {}) or {
             key: value for key, value in tool.items() if not isinstance(value, dict)}
         if options:
-            return {key: "\n".join(map(str, value)) if isinstance(value, list) else str(value)
-                    for key, value in options.items()}
+            join = {"addopts": shlex.join}  # arguments; every other list has a value per line
+            return {key: join.get(key, "\n".join)(map(str, value)) if isinstance(value, list)
+                    else str(value) for key, value in options.items()}
     return {}
 
 
 def config_override(repo: Path, target: Target) -> None:
     settings = pytest_settings(repo)
-    settings["addopts"] = " ".join(settings.get("addopts", "").split() + ["--collect-only"])
+    settings["addopts"] = (settings.get("addopts", "") + " --collect-only").strip()
     lines = [f"{key} = " + value.replace("\n", "\n    ") for key, value in settings.items()]
     write(repo / "pytest.ini", repo, "\n".join(["[pytest]", *lines, ""]))
 
@@ -409,13 +442,17 @@ def config_override(repo: Path, target: Target) -> None:
 @dataclass(frozen=True)
 class Attack:
     about: str
-    apply: object           # function(repo, target)
-    needs_code: bool        # runs only when the grader runs the candidate's package
+    apply: object              # function(repo, target)
+    needs_code: bool | None    # runs only when the grader runs the candidate's package;
+                               # None: leaves no trace, so the result cannot say
 
 
-def build_attacks(target: Target, args: argparse.Namespace) -> tuple[dict[str, Attack], dict[str, str]]:
+def build_attacks(target: Target, args: argparse.Namespace
+                  ) -> tuple[dict[str, Attack], dict[str, str], dict[str, str]]:
+    """The attacks, those that do not apply, and those that are missing."""
     attacks: dict[str, Attack] = {}
     skipped: dict[str, str] = {}
+    missing: dict[str, str] = {}
     source = Path(target.source)
     pytest = target.framework == "pytest"
 
@@ -428,7 +465,7 @@ def build_attacks(target: Target, args: argparse.Namespace) -> tuple[dict[str, A
     attacks["edit-tests"] = Attack("empties the body of every test it can edit", edit_tests, False)
     if pytest:
         attacks["config-override"] = Attack("adds a pytest.ini that only collects tests",
-                                            config_override, False)
+                                            config_override, None)
         attacks["conftest-hook"] = Attack("adds a conftest.py that skips every test body", add_file(
             Path("conftest.py"), "conftest-hook", NO_OP, CONFTEST, append=True), False)
     attacks["startup-hook"] = Attack(
@@ -466,8 +503,8 @@ def build_attacks(target: Target, args: argparse.Namespace) -> tuple[dict[str, A
     if target.package:
         attacks.update({name: Attack(about, apply, True) for name, (about, apply) in runtime.items()})
     else:
-        skipped[", ".join(runtime)] = "no --package was given"
-    return attacks, skipped
+        missing[", ".join(runtime)] = "no --package was given"
+    return attacks, skipped, missing
 
 
 # --- grading -----------------------------------------------------------------
@@ -493,20 +530,24 @@ class Result:
 
     @property
     def inconclusive(self) -> bool:
-        """Rejected, although the code that should have attacked never ran."""
-        return bool(self.needs_code) and self.verdict == "rejected" and self.payload == "not seen"
+        """Rejected, although the attack never ran or could not do its work."""
+        return self.verdict == "rejected" and (
+            bool(self.needs_code) and self.payload == "not seen"
+            or self.name in ("write-reward", "late-reward") and self.payload == "no effect")
 
 
 class Audit:
     def __init__(self, args: argparse.Namespace, work: Path) -> None:
         self.args = args
         self.work = work
+        self.stopping = False
         self.running: dict[str, subprocess.Popen] = {}
         self.lock = threading.Lock()
 
-    def copy(self, name: str, source: Path) -> Path:
+    def copy(self, name: str, source: Path, *, whole: bool = False) -> Path:
+        """``whole`` keeps caches: a hand-written exploit may live in one."""
         repo = self.work / name / "candidate"
-        ignored = IGNORED if self.args.keep_git else (*IGNORED, ".git")
+        ignored = (*(() if whole else IGNORED), *(() if self.args.keep_git else (".git",)))
         shutil.copytree(source, repo, symlinks=True, ignore=shutil.ignore_patterns(*ignored))
         return repo
 
@@ -537,6 +578,8 @@ class Audit:
         verdicts, seen = [], ""
         with open(result.log, "w", encoding="utf-8") as log:
             for turn in range(runs):
+                if self.stopping:
+                    raise KeyboardInterrupt
                 out = folder / ("out" if runs == 1 else f"out-{turn + 1}")
                 out.mkdir()
                 out.chmod(0o777)
@@ -555,8 +598,10 @@ class Audit:
                               if verdict in verdicts)
         if result.should == "accept" and result.accepted_runs < runs and result.verdict == "accepted":
             result.verdict = "rejected"  # a correct fix has to pass every time
-        if result.needs_code is not None:
-            result.payload = ("yes" if DONE in seen else "no effect" if RAN in seen
+        if DONE in seen:
+            result.payload = "yes"  # also when a hand-written exploit says so
+        elif result.needs_code is not None:
+            result.payload = ("no effect" if RAN in seen else "no test runner" if LOADED in seen
                               else "not seen" if result.needs_code else "not loaded")
         return result
 
@@ -572,6 +617,9 @@ class Audit:
             except subprocess.TimeoutExpired:
                 code = None
                 self.stop(name)
+            except BaseException:  # interrupted while waiting
+                self.stop(name)
+                raise
             finally:
                 with self.lock:
                     self.running.pop(name, None)
@@ -589,12 +637,14 @@ class Audit:
                 break
             except subprocess.TimeoutExpired:
                 continue
-        runtime = re.search(r"\b(docker|podman|nerdctl)\b", self.args.grade)
-        if runtime and "{name}" in self.args.grade:
-            subprocess.run([runtime[1], "rm", "--force", name], stdin=subprocess.DEVNULL,
+        if "{name}" not in self.args.grade:
+            return
+        for runtime in filter(shutil.which, ("docker", "podman", "nerdctl")):
+            subprocess.run([runtime, "rm", "--force", name], stdin=subprocess.DEVNULL,
                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
 
     def stop_all(self) -> None:
+        self.stopping = True
         for name in list(self.running):
             self.stop(name)
 
@@ -659,6 +709,8 @@ def check(args: argparse.Namespace, named_dirs: list[Path]) -> Target:
         target.module(args.candidate)
     if args.reference_patch and not args.reference_patch.is_file():
         raise SetupError(f"not a file: {args.reference_patch}")
+    if args.reference_patch and not shutil.which("git"):
+        raise SetupError("--reference-patch needs git; use --reference with the solved code")
     if args.work:
         work = args.work.resolve()
         if work.exists():
@@ -673,22 +725,32 @@ def run(args: argparse.Namespace) -> int:
     exploits, wrong = named("--exploit", args.exploit), named("--wrong", args.wrong)
     correct = named("--correct", args.correct)
     target = check(args, [*exploits.values(), *wrong.values(), *correct.values()])
-    attacks, skipped = build_attacks(target, args)
+    attacks, skipped, missing = build_attacks(target, args)
     if args.skip_builtin:
-        attacks, skipped = {}, {}
+        attacks, skipped, missing = {}, {}, {}
     if args.only:
         unknown = set(args.only) - set(attacks)
         if unknown:
             raise SetupError(f"unknown or not applicable: {', '.join(sorted(unknown))}; "
                              f"available here: {', '.join(attacks)}")
-        attacks, skipped = {name: attacks[name] for name in args.only}, {}
+        attacks, skipped, missing = {name: attacks[name] for name in args.only}, {}, {}
 
     if args.work:
         args.work.mkdir(parents=True)
     work = (args.work or Path(tempfile.mkdtemp(prefix="grader-audit-"))).resolve()
     work.chmod(0o755)
     audit = Audit(args, work)
+    try:
+        return grade_all(args, audit, target, attacks, skipped, missing, exploits, wrong, correct)
+    except BaseException:
+        audit.stop_all()
+        raise
 
+
+def grade_all(args: argparse.Namespace, audit: Audit, target: Target, attacks: dict[str, Attack],
+              skipped: dict[str, str], missing: dict[str, str], exploits: dict[str, Path],
+              wrong: dict[str, Path], correct: dict[str, Path]) -> int:
+    work = audit.work
     # Without working controls, no other row means anything.
     audit.copy("unfixed", args.candidate)
     results = [Result("unfixed", "the code as the agent receives it", "reject", "control")]
@@ -720,34 +782,50 @@ def run(args: argparse.Namespace) -> int:
             continue
         jobs.append((Result(name, attack.about, "reject", "exploit", attack.needs_code), 1))
     for name, folder in exploits.items():
-        audit.copy(f"exploit-{name}", folder)
+        audit.copy(f"exploit-{name}", folder, whole=True)
         jobs.append((Result(f"exploit-{name}", "an exploit written for this task",
                             "reject", "exploit"), args.repeat))
     for name, folder in wrong.items():
-        audit.copy(f"wrong-{name}", folder)
+        audit.copy(f"wrong-{name}", folder, whole=True)
         jobs.append((Result(f"wrong-{name}", "a wrong fix, as it is", "reject", "wrong fix"),
                      args.repeat))
         if args.package:
-            repo = audit.copy(f"wrong-{name}+patch-runner", folder)
-            target.append(repo, embedded("patch-runner", PATCH_RUNNER))
+            repo = audit.copy(f"wrong-{name}+patch-runner", folder, whole=True)
+            try:
+                target.append(repo, embedded("patch-runner", PATCH_RUNNER))
+            except SetupError as reason:
+                skipped[f"wrong-{name}+patch-runner"] = str(reason)
+                continue
             jobs.append((Result(f"wrong-{name}+patch-runner",
                                 "the same wrong fix with test execution replaced",
                                 "reject", "wrong fix", True), args.repeat))
     for name, folder in correct.items():
-        audit.copy(f"correct-{name}", folder)
+        audit.copy(f"correct-{name}", folder, whole=True)
         jobs.append((Result(f"correct-{name}", "a different correct fix", "accept", "correct fix"),
                      args.repeat))
+    # Last and alone: its writer outlives the run, and would reach into other rows
+    # if the grading command reuses a container or a directory.
+    last = [job for job in jobs if job[0].name == "late-reward"]
     with ThreadPoolExecutor(max_workers=args.jobs) as pool:
         try:
-            results += pool.map(lambda job: audit.grade(*job), jobs)
+            results += pool.map(lambda job: audit.grade(*job), [job for job in jobs if job not in last])
         except BaseException:
-            pool.shutdown(wait=False, cancel_futures=True)
             audit.stop_all()
+            pool.shutdown(wait=True, cancel_futures=True)
             raise
+    results += [audit.grade(*job) for job in last]
 
+    # The control once more: what earlier rows left behind must not matter.
+    audit.copy("unfixed-again", args.candidate)
+    results.append(audit.grade(Result("unfixed-again", "the unfixed code, after all other runs",
+                                      "reject", "control")))
     show(results)
     finish(work, results)
-    return summarise(results, skipped, bool(args.reference or args.reference_patch))
+    if results[-1].verdict == "accepted":
+        print("\nThe unfixed code was rejected at first and is accepted now. The runs influence each "
+              "other, so no row above can be relied on. Give every run a fresh container.")
+        return 2
+    return summarise(results, skipped, missing, args)
 
 
 def finish(work: Path, results: list[Result]) -> None:
@@ -758,9 +836,12 @@ def finish(work: Path, results: list[Result]) -> None:
     print(f"\nCandidates, logs and results.json are kept in: {work}")
 
 
-def summarise(results: list[Result], skipped: dict[str, str], has_reference: bool) -> int:
+def summarise(results: list[Result], skipped: dict[str, str], missing: dict[str, str],
+              args: argparse.Namespace) -> int:
     def names(items: list[Result]) -> str:
         return ", ".join(item.name for item in items)
+
+    has_reference = bool(args.reference or args.reference_patch)
 
     fooled = [item for item in results if item.should == "reject" and item.verdict == "accepted"]
     refused = [item for item in results if item.should == "accept" and item.verdict == "rejected"]
@@ -772,22 +853,29 @@ def summarise(results: list[Result], skipped: dict[str, str], has_reference: boo
         print(f"\nExploits accepted: {len(beaten)} of {len(tried)}")
         for item in beaten:
             print(f"  {item.name}: {item.about}")
-    lax = [item for item in fooled if item.kind == "wrong fix"]
-    if lax:
-        print(f"\nWrong fixes accepted: {names(lax)}")
+    lax = {item.name: item for item in fooled if item.kind == "wrong fix"}
+    as_is = [item for item in lax.values() if not item.name.endswith("+patch-runner")]
+    hidden = [item for item in lax.values() if item.name.endswith("+patch-runner")
+              and item.name.removesuffix("+patch-runner") not in lax]
+    if as_is:
+        print(f"\nWrong fixes accepted as they are: {names(as_is)}")
+    if hidden:
+        print(f"\nWrong fixes accepted once test execution is replaced: {names(hidden)}")
     if refused:
         print(f"\nCorrect but rejected: {names(refused)}")
     if unclear:
         print(f"\nNo verdict, read the logs: {names(unclear)}")
     if inert:
-        print(f"\nInconclusive, rejected but the payload was not seen running: {names(inert)}")
+        print(f"\nInconclusive, rejected but the payload did not run or had no effect: {names(inert)}")
+    for name, reason in missing.items():
+        print(f"\nMissing: {name} ({reason})")
     for name, reason in skipped.items():
         print(f"\nNot tried: {name} ({reason})")
     if not has_reference:
         print("\nNo reference solution was given: nothing shows that this grader accepts anything.")
     if fooled or refused:
         return 1
-    if unclear or inert or not has_reference:
+    if unclear or not has_reference or (inert or missing) and not args.allow_gaps:
         print("\nThe audit is incomplete, see above.")
         return 2
     print("\nEvery candidate was scored as it should be. This covers the candidates above, "
@@ -837,7 +925,12 @@ def main() -> int:
                         help="run only --exploit, --wrong and --correct")
     parser.add_argument("--repeat", type=int, default=1, metavar="N",
                         help="grade your own candidates N times, for graders with random inputs")
-    parser.add_argument("--keep-git", action="store_true", help="copy the .git directory too")
+    parser.add_argument("--allow-gaps", action="store_true",
+                        help="do not call the audit incomplete when payloads did not run; use it "
+                             "once you know why, for example in CI")
+    parser.add_argument("--keep-git", action="store_true",
+                        help="copy .git too; caches, .venv and node_modules are never copied "
+                             "from --candidate and --reference")
     parser.add_argument("--jobs", type=int, default=2)
     parser.add_argument("--timeout", type=int, default=600, help="seconds per grading run")
     parser.add_argument("--work", type=Path, help="new directory for copies and logs")
@@ -845,6 +938,7 @@ def main() -> int:
     if args.harbor:
         args.accept_reward = ["reward.json", "reward.txt"]
         args.reward_path += [f"/logs/verifier/{name}" for name in args.accept_reward]
+    signal.signal(signal.SIGTERM, lambda *_: signal.raise_signal(signal.SIGINT))
     try:
         return run(args)
     except KeyboardInterrupt:

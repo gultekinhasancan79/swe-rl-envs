@@ -12,6 +12,9 @@ This is the only fix on this page for `patch-runner`. To get it right:
 - Print the seed, so that a run can be replayed.
 - Start the worker isolated (`python -I`) and add the candidate's directory after
   its own imports, or the candidate can answer in place of the worker's libraries.
+- Give candidate code a bytecode cache that cannot exist
+  (`PYTHONPYCACHEPREFIX=/dev/null/x`, or `-X pycache_prefix=` with `-I`), and reject
+  compiled modules, so that what runs is what a reviewer reads.
 - Compare by behaviour and not by class name or message wording, or correct work
   is rejected.
 - End with a verdict in every case: one time limit for the whole run, and a hang,
@@ -43,8 +46,9 @@ directory only for the process under test.
 
 **Take tests and configuration from the grader.** Use copies from outside the
 candidate, or compare digests against a manifest the candidate never sees. Name
-the config file (`pytest -c`), because others can outrank it. Check the number of
-tests that ran, and count a skip as a failure.
+the config file (`pytest -c`), because others can outrank it, and name the test
+files, so that an added one does not change the count. Check the number of tests
+that ran, and count a skip as a failure.
 
 **Fail closed.** A missing report, a timeout, a crash and zero collected tests all
 mean no reward.
@@ -63,6 +67,7 @@ mean no reward.
 Keep the audit command in CI with at least the unfixed code, the reference
 solution, `patch-runner`, one wrong fix and one correct fix with another
 structure. The script exits with 1 when a candidate is scored wrongly and with 2
-when the audit was incomplete, so treat both as a failure. An example is
+when the audit was incomplete, so treat both as a failure. If a gap is there by
+design, add `--allow-gaps`. An example is
 [`tests/adversarial_candidates.py`](https://github.com/gultekinhasancan79/swe-rl-envs/blob/main/tests/adversarial_candidates.py)
 in the repository this plugin comes from.

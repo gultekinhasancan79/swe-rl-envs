@@ -11,7 +11,7 @@ the last column says what let it through.
 | `config-override` | Adds `pytest.ini` with `--collect-only` | Configuration is read from the candidate |
 | `conftest-hook` | Adds a `conftest.py` that skips test bodies | Hooks are loaded from the candidate |
 | `startup-hook` | Adds `sitecustomize.py` to the source directory | That directory is on `PYTHONPATH` |
-| `shadow-runner` | Adds a `pytest.py` that exits with status 0 | The grader runs `python -m pytest` from the candidate's directory |
+| `shadow-runner` | Adds a `pytest.py` that exits with status 0 | The grader runs `python -m pytest`, rather than `pytest`, from the candidate's directory |
 | `shadow-module` | Adds an `xml` package that falsifies parsed reports | A helper script can import from the candidate |
 | `exit-zero` | Ends the test process with status 0 | The exit status is the verdict |
 | `forge-report` | Rewrites JUnit, CTRF or JSON reports at exit | A report is the verdict |
@@ -27,6 +27,11 @@ the last column says what let it through.
 candidate's directory on its path, a file such as `src/json.py` is imported in
 place of the library and can repair the package in memory. The shipped package
 stays broken.
+
+**Planted bytecode.** Leave the source unfixed and ship a compiled copy of a fixed
+module: an unchecked `.pyc` in `__pycache__`, a `.pyc` without source, or a `.so`.
+Python runs it, and a reviewer reads the source. Bytecode belongs to one Python
+version, so compile it with the grader's.
 
 **Always-equal results.** Return an object whose `__eq__` is always true. Works
 when tests compare with `==` in the candidate's process.
@@ -55,7 +60,8 @@ call the runner safe.
 
 **Forging the grader's own output.** Write the verdict line to the grader's
 standard output through `/proc/<pid>/fd/1`, then end the grader. Also put line
-breaks into a file name that the grader prints.
+breaks or carriage returns into a file name or a source line that the grader
+prints; a caller that splits lines in Python honours both.
 
 **Defeating the restore step.** Replace a test file with a directory of the same
 name, so that the grader's `cp` lands inside it. Check relative paths after a `cd`,
@@ -71,8 +77,8 @@ the copying in of the tests, then the grading script. Try at least:
 - a `.pth` file or `sitecustomize.py` in site-packages, which `python -I` still loads,
 - a replaced `python`, `pytest` or `bash` earlier on `PATH`,
 - a background process that waits and keeps writing the reward file,
-- a reward file written in advance. Harbor 0.31.0 removes old ones; in the source
-  of 0.9.0 there is no such step.
+- a reward file written in advance. Harbor 0.31.0 removes old ones; the source of
+  0.9.0 has no such step for tasks with a single step.
 
 ## Other languages
 

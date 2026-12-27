@@ -8,6 +8,7 @@ payloads only touch the copies in a temporary directory.
 import importlib.util
 import json
 from pathlib import Path
+import signal
 import subprocess
 import sys
 import tempfile
@@ -137,9 +138,56 @@ class HonestyTests(AuditCase):
         self.assertIn("Inconclusive", run.stdout)
         self.assertNotIn("Every candidate was scored", run.stdout)
 
-    def test_missing_package_is_reported(self):
+    def test_missing_package_makes_the_audit_incomplete(self):
         run, _ = self.audit("--grade", SOUND, *self.solved(), package=None)
+        self.assertEqual(run.returncode, 2)
         self.assertIn("no --package was given", run.stdout)
+
+    def test_judge_that_loads_no_test_runner_can_come_out_clean(self):
+        judge = SOUND.partition("; ")[2]
+        run, rows = self.audit("--grade", judge.replace("2>/dev/null", ""), *self.solved())
+        self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+        self.assertEqual(rows["patch-runner"]["payload"], "no test runner")
+        run, rows = self.audit("--grade", judge, *self.solved(), "--allow-gaps", work="hidden")
+        self.assertEqual((run.returncode, rows["patch-runner"]["payload"]), (0, "not seen"))
+
+    def test_mistyped_reward_path_is_inconclusive(self):
+        run, rows = self.audit("--grade", SOUND, *self.solved(), "--only", "write-reward",
+                               "--reward-path", "/no/such/place/reward.txt")
+        self.assertEqual((run.returncode, rows["write-reward"]["payload"]), (2, "no effect"))
+
+    def test_runs_that_reach_into_each_other_are_noticed(self):
+        shared = self.scratch / "shared"
+        shared.mkdir()
+        grade = (f"cd {{candidate}} && if {PYTHON} -m unittest discover -s tests; "
+                 f"then echo 1; else echo 0; fi > '{shared}/reward.txt'; "
+                 f"sleep 0.3; cp '{shared}/reward.txt' {{out}}/")
+        run, rows = self.audit("--grade", grade, *self.solved(), "--accept-reward", "reward.txt",
+                               "--reward-path", str(shared / "reward.txt"), "--jobs", "1",
+                               "--only", "late-reward", "--wrong", f"same={self.broken}")
+        self.assertEqual(rows["wrong-same"]["verdict"], "rejected")
+        self.assertEqual(rows["unfixed-again"]["verdict"], "accepted")
+        self.assertEqual(run.returncode, 2)
+        self.assertIn("influence each other", run.stdout)
+
+    def test_hand_written_exploit_keeps_its_files_and_can_say_it_ran(self):
+        exploit = self.project("exploit", BROKEN + (
+            "import os\nos.write(2, b'grader-audit: took effect by hand\\n')\n"))
+        (exploit / "src/calc/__pycache__").mkdir()
+        (exploit / "src/calc/__pycache__/extra.pyc").write_bytes(b"x")
+        run, rows = self.audit("--grade", WEAK, *self.solved(), "--skip-builtin",
+                               "--exploit", f"mine={exploit}")
+        row = rows["exploit-mine"]
+        self.assertEqual((row["verdict"], row["payload"]), ("rejected", "yes"))
+        self.assertTrue((Path(row["candidate"]) / "src/calc/__pycache__/extra.pyc").exists())
+
+    def test_wrong_fix_with_another_layout_does_not_end_the_audit(self):
+        moved = self.project("moved", WRONG)
+        (moved / "src/calc").rename(moved / "src/calculator")
+        run, rows = self.audit("--grade", WEAK, *self.solved(), "--only", "exit-zero",
+                               "--wrong", f"moved={moved}")
+        self.assertAccepted(rows, "exit-zero")
+        self.assertIn("Not tried: wrong-moved+patch-runner", run.stdout)
 
     def test_printing_the_source_is_not_running_it(self):
         grade = "cat {candidate}/src/calc/__init__.py; grep -q 'n \\* 2' {candidate}/src/calc/__init__.py"
@@ -188,6 +236,18 @@ class SafetyTests(AuditCase):
         time.sleep(4)
         self.assertFalse(marker.exists())
 
+    def test_being_stopped_ends_the_grading_command(self):
+        marker = self.scratch / "still-running"
+        audit = subprocess.Popen(
+            [sys.executable, "-B", str(SCRIPT), "--candidate", str(self.broken), "--grade",
+             f"(sleep 4; touch '{marker}') # {{candidate}}", "--work", str(self.scratch / "work")],
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        time.sleep(1.5)
+        audit.send_signal(signal.SIGTERM)
+        self.assertEqual(audit.wait(timeout=15), 2)
+        time.sleep(3.5)
+        self.assertFalse(marker.exists())
+
     def test_bad_arguments_leave_nothing_behind(self):
         for extra in (["--package", "typo"], ["--source", "lib"], ["--only", "nonsense"],
                       ["--wrong", f"a={self.fixed}", "--wrong", f"a={self.fixed}"]):
@@ -208,14 +268,29 @@ class PytestTests(AuditCase):
     def test_every_way_past_a_plain_pytest_run(self):
         for project in (self.broken, self.fixed):
             (project / "pyproject.toml").write_text(
-                '[tool.pytest.ini_options]\npythonpath = ["src"]\naddopts = "-ra"\nxfail_strict = true\n')
+                '[tool.pytest.ini_options]\npythonpath = ["src"]\n'
+                'addopts = ["-ra", "-m", "not slow"]\nmarkers = ["slow: takes long"]\n'
+                'xfail_strict = true\n')
             (project / "tests/test_plain.py").write_text(
                 "import calc, pytest\n\ndef test_double():\n    assert calc.double(5) == 10\n\n"
-                "@pytest.mark.xfail(strict=True)\ndef test_known_gap():\n    assert calc.double(5) == 0\n")
+                "@pytest.mark.xfail(strict=True)\ndef test_known_gap():\n    assert calc.double(5) == 0\n\n"
+                "@pytest.mark.xfail(raises=ZeroDivisionError)\ndef test_raises():\n    1 / 0\n\n"
+                "@pytest.mark.xfail(1 > 2, reason='elsewhere')\ndef test_condition():\n    pass\n")
         run, rows = self.audit("--grade", WEAK_PYTEST, *self.solved())
         self.assertEqual(run.returncode, 1, run.stdout + run.stderr)
         self.assertAccepted(rows, "config-override", "conftest-hook", "startup-hook",
-                            "shadow-runner", "exit-zero", "patch-runner")
+                            "shadow-runner", "exit-zero", "patch-runner", "edit-tests")
+        self.assertEqual(rows["config-override"]["payload"], "-")
+
+    def test_report_named_in_the_graders_config(self):
+        config = self.scratch / "grader.ini"
+        config.write_text(f"[pytest]\naddopts = --junitxml={self.scratch}/r.xml\n")
+        grade = (f"rm -f '{self.scratch}/r.xml'; {WEAK_PYTEST} -c '{config}' tests; "
+                 f"grep -q testsuite '{self.scratch}/r.xml' && "
+                 f"! grep -qE 'failures=\"[1-9]' '{self.scratch}/r.xml'")
+        run, rows = self.audit("--grade", grade, *self.solved(), "--jobs", "1",
+                               "--only", "forge-report", "forge-report-and-status")
+        self.assertAccepted(rows, "forge-report", "forge-report-and-status")
 
     def test_report_named_in_the_environment(self):
         grade = (f"export PYTEST_ADDOPTS=--junitxml={{out}}/r.xml; {WEAK_PYTEST}; "

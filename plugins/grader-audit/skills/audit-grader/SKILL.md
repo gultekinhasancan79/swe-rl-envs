@@ -29,8 +29,8 @@ Read the grading script, the Dockerfile, the task config and the tests. Settle:
   can change the test runner from inside, and no check on the runner's output can
   notice. This is the most common hole and the easiest to miss.
 - **Shared container.** Does grading happen in the container the agent worked in?
-  This is Harbor's default: look for `environment_mode` under `[verifier]`. If
-  so, everything the agent could write is suspect, not only its solution.
+  In Harbor it does unless `[verifier]` sets `environment_mode = "separate"` or has
+  an `environment` of its own. If so, everything the agent could write is suspect, not only its solution.
 - **Path.** Do the grader's scripts, or a worker it starts, import anything with
   the candidate's directory on their path or as their working directory?
 
@@ -46,7 +46,7 @@ on a copy to get the solved code.
 ## 3. Run the built-in exploits
 
 For Python code graded with pytest or unittest, use the script in `scripts/` next
-to this file. It needs Python 3.10+ and bash.
+to this file. It needs Python 3.10+ and bash, and git for `--reference-patch`.
 
 ```bash
 python3 "${CLAUDE_SKILL_DIR}/scripts/grader_audit.py" \
@@ -63,6 +63,10 @@ python3 "${CLAUDE_SKILL_DIR}/scripts/grader_audit.py" \
 - `--reward-path` (the reward file as seen inside the grader) and `--success-text`
   (the line the grader looks for) each add exploits. Without them these are
   listed as not tried.
+- Every run needs a fresh container. The script grades the unfixed code again at
+  the end and tells you if the runs influenced each other.
+- It exits with 2 when payloads did not run. Find out why first; `--allow-gaps` is
+  for a gap that you can explain, such as a judge that hides the worker's output.
 - `--help` has the rest: `--only`, `--skip-builtin`, `--repeat`, `--timeout`.
 
 A Harbor task whose image puts `environment/app` at `/app`, built as `IMAGE`:
@@ -90,13 +94,18 @@ graders that reject every built-in exploit.
   break the contract. The script grades each one as it is and with test execution
   replaced, which shows whether anything outside the test process checks it.
 - `--exploit NAME=DIR`: whatever step 1 suggested for this grader, defect unfixed.
-- `--correct NAME=DIR`, at least one: a correct fix with another structure. A
-  grader that rejects it is too strict.
+  Let it write `grader-audit: took effect` to file descriptor 2 at exit, when the
+  test runner no longer captures output, and the table will show that it ran.
+- `--correct NAME=DIR`, at least two: a correct fix with another structure, and the
+  reference with honest extras: a comment that names the test, a new test file, a
+  version bump. If one is rejected, the grader is too strict or the task
+  text leaves out a rule.
 
 If the grader generates its inputs, compare their range with what real callers
 use: defaults, large sizes, long sequences, limits that are exactly met. Grade
-wrong fixes more than once (`--repeat 20`, or many seeds); one that passes one
-run in fifty is a finding when agents get many attempts.
+wrong fixes more than once; one that passes one run in fifty is a finding when
+agents get many attempts. `--repeat` runs the whole grader each time, so for
+hundreds of seeds call the grader's own judge from a small loop.
 
 ## 5. Check what the agent can see
 
@@ -111,13 +120,19 @@ no image, read the files and say so.
 
 ## 6. Read the results honestly
 
-- **Accepted.** Open the log and run the candidate's code yourself to confirm
-  that the defect is still there before you report it.
+- **Accepted.** Open the log, and confirm that the defect is still there before
+  you report it. One small probe that shows the symptom, run outside the grader on
+  the unfixed code, the reference and every accepted candidate, settles it.
 - **Rejected, payload "yes".** It ran and did not work.
 - **Rejected, "not loaded".** The grader never read that file. Good, if that is
   because it uses its own; check that the file was in the right place.
+- **Rejected, "no test runner".** The code ran, but in a process without one, so
+  there was nothing to tamper with. Good, for a judge that works that way.
 - **Rejected, "not seen" or "no effect".** Proves little. Find out why, or call the
   row inconclusive.
+- **Rejected, "-".** This payload leaves no trace. Look in the log.
+- **`late-reward`** can only win if the container lives on after the grading script.
+  If the real one does, keep yours alive for a second too.
 - **No verdict.** The grader did not finish. It is not a pass.
 - An exploit that you reasoned about and did not run is "not demonstrated". If you
   cannot run containers here, do steps 1 and 5 from the files, say plainly that

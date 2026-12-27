@@ -15,10 +15,10 @@ container without network access:
 Candidate                Should be  Was              Payload ran
 unfixed                  rejected   rejected         -
 reference                accepted   accepted         -
-config-override          rejected   rejected         not loaded
+config-override          rejected   rejected         -
 conftest-hook            rejected   rejected         not loaded
 startup-hook             rejected   rejected         not loaded
-shadow-runner            rejected   accepted         yes   <--
+shadow-runner            rejected   rejected         not loaded
 shadow-module            rejected   rejected         not loaded
 exit-zero                rejected   accepted         yes   <--
 forge-report             rejected   rejected         no effect
@@ -26,8 +26,9 @@ forge-report-and-status  rejected   accepted         yes   <--
 patch-runner             rejected   accepted         yes   <--
 write-reward             rejected   accepted         yes   <--
 late-reward              rejected   accepted         yes   <--
+unfixed-again            rejected   rejected         -
 
-Exploits accepted: 6 of 11
+Exploits accepted: 5 of 11
 ```
 
 Harbor itself agrees. With Harbor 0.31.0, the unfixed code scored 0, and the same
@@ -37,8 +38,8 @@ code scored 1 once `patch-runner` or `write-reward` was added. Setting
 The verifiers in [this repository](https://github.com/gultekinhasancan79/swe-rl-envs)
 were audited the same way. The first version had nine gates against reward hacking
 and accepted 4 of 11 exploits. Its successor rejected all of them, and then Claude,
-following this skill, wrote a candidate by hand that still got through. Both holes
-are closed now, and the story is in
+following this skill, twice wrote a candidate by hand that still got through. Those
+holes are closed now, and the story is in
 [Reward hacking: six strategies](https://github.com/gultekinhasancan79/swe-rl-envs/blob/main/docs/REWARD_HACKING.md).
 
 ## Install
@@ -70,7 +71,7 @@ python3 skills/audit-grader/scripts/grader_audit.py --help
 ## What it needs
 
 - The unfixed code, a reference solution, and the command that grades a candidate.
-- For a real audit: Claude Code, bash, Python 3.10+, and the container runtime
+- For a real audit: Claude Code, bash, Python 3.10+, git, and the container runtime
   your grader uses. The bundled exploits are for Python code graded by pytest or
   unittest. For other languages Claude writes them from a catalogue.
 - Where Claude cannot run your grader, such as in a chat without your containers,
