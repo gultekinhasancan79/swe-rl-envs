@@ -219,6 +219,12 @@ envs/
 - [`runlog-rollup` environment contract](envs/runlog-rollup/README.md)
 - [`cursor-pagination` environment contract](envs/cursor-pagination/README.md)
 
+## Audit Your Own Grader
+
+The attacks used against the verifiers in this repository are packaged as a Claude
+plugin, [`grader-audit`](plugins/grader-audit). It adds known exploits to unfixed
+code, runs your own grader on each copy, and shows which ones it accepted.
+
 ## Contributing
 
 New environments and verifier improvements should preserve the repository's standards around held-out behaviour, anti-gaming checks, reproducibility, and auditable golden evidence.

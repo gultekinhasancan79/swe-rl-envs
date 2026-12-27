@@ -1,0 +1,22 @@
+{
+  "name": "grader-audit",
+  "displayName": "Grader Audit",
+  "version": "0.1.0",
+  "description": "Find out whether your RL environment or coding benchmark can be reward hacked. Adds known grader exploits to unfixed code, runs your own grader on each copy, and shows which ones it accepted.",
+  "author": {
+    "name": "Hasancan Gültekin",
+    "url": "https://github.com/gultekinhasancan79"
+  },
+  "homepage": "https://github.com/gultekinhasancan79/swe-rl-envs/tree/main/plugins/grader-audit",
+  "repository": "https://github.com/gultekinhasancan79/swe-rl-envs",
+  "license": "Apache-2.0",
+  "keywords": [
+    "reward hacking",
+    "RL environments",
+    "benchmark",
+    "grader",
+    "verifier",
+    "Harbor",
+    "pytest"
+  ]
+}
