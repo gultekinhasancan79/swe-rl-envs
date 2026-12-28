@@ -1,0 +1,4 @@
+{
+  "harbour": {"zone": "Europe/Berlin", "grace_hours": 6, "keep_days": 14},
+  "midtown": {"zone": "America/New_York", "grace_hours": 6, "keep_days": 14}
+}

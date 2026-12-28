@@ -1,0 +1,16 @@
+diff --git a/src/jobspool/recovery.py b/src/jobspool/recovery.py
+index dd2dd0e..ae6416d 100644
+--- a/src/jobspool/recovery.py
++++ b/src/jobspool/recovery.py
+@@ -27,6 +27,11 @@ def recover(
+             f"{directory}: records {state.position + 1} to {journal.first - 1} "
+             "are missing"
+         )
++    if journal.position < state.position and not readonly:
++        # The journal was emptied: count from its start again, and say so in the
++        # snapshot, so that the new records are not taken for old ones.
++        state.position = journal.position
++        SnapshotStore(directory).write(state.to_dict())
+     for record in journal.records(after=state.position):
+         state.apply(record)
+     return state, journal

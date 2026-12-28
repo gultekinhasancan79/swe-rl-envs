@@ -1,0 +1,48 @@
+diff --git a/src/fieldlink/deframer.py b/src/fieldlink/deframer.py
+index 8efbfb2..8a08f0d 100644
+--- a/src/fieldlink/deframer.py
++++ b/src/fieldlink/deframer.py
+@@ -9,6 +9,7 @@ from __future__ import annotations
+ 
+ import re
+ from binascii import crc_hqx
++from collections.abc import Iterator
+ 
+ from .frames import (
+     CHECKSUM,
+@@ -43,21 +44,20 @@ class Deframer:
+         self._length = 0
+         self._crc = CRC_START
+ 
+-    def feed(self, data: bytes) -> list[Frame]:
++    def feed(self, data: bytes) -> Iterator[Frame]:
+         """Take the next bytes and return the frames they complete.
+ 
+         A damaged frame is reported in its place in the sequence, because the
+         frames before it are still good.
+         """
+         data = bytes(data)
+-        frames: list[Frame] = []
+         position = 0
+         while position < len(data):
+             if self._escaped:
+                 self._escaped = False
+                 if data[position] == DELIMITER:
+                     self._start_frame()
+-                    frames.append(Frame(FrameType.DAMAGED))
++                    yield Frame(FrameType.DAMAGED)
+                 else:
+                     self._take(bytes([data[position] ^ ESCAPE_XOR]))
+                 position += 1
+@@ -73,10 +73,9 @@ class Deframer:
+             if data[stop] == DELIMITER:
+                 frame = self._finish()
+                 if frame is not None:
+-                    frames.append(frame)
++                    yield frame
+             else:
+                 self._escaped = True
+-        return frames
+ 
+     @property
+     def buffered(self) -> int:

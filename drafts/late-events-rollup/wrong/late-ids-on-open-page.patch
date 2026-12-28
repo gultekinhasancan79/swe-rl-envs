@@ -1,0 +1,61 @@
+diff --git a/src/tillbook/book.py b/src/tillbook/book.py
+index b295429..1294cc3 100644
+--- a/src/tillbook/book.py
++++ b/src/tillbook/book.py
+@@ -79,14 +79,22 @@ class Book:
+     def _put_on(self, sale: Record) -> None:
+         day = self.days.day_of(sale.at)
+         if self._is_closed(day):
+-            self._page(self.oldest_open).add(sale.amount, late=True)
++            page = self._page(self.oldest_open)
++            page.add(sale.amount, late=True)
++            page.late_ids.add(sale.sale_id)
+         else:
+             self._page(day).add(sale.amount)
+ 
+     def _take_off(self, sale: Record) -> None:
+         day = self.days.day_of(sale.at)
+         if self._is_closed(day):
+-            self._page(self.oldest_open).corrections -= sale.amount
++            # A late sale is on the oldest open page, not on the page of its day.
++            page = self._page(self.oldest_open)
++            if sale.sale_id in page.late_ids:
++                page.late_ids.remove(sale.sale_id)
++                page.remove(sale.amount, late=True)
++            else:
++                page.corrections -= sale.amount
+         else:
+             self._page(day).remove(sale.amount)
+ 
+diff --git a/src/tillbook/pages.py b/src/tillbook/pages.py
+index 3ccf274..ccc2d68 100644
+--- a/src/tillbook/pages.py
++++ b/src/tillbook/pages.py
+@@ -2,7 +2,7 @@
+ 
+ from __future__ import annotations
+ 
+-from dataclasses import asdict, dataclass
++from dataclasses import asdict, dataclass, field
+ from datetime import date
+ 
+ 
+@@ -41,6 +41,7 @@ class Page:
+     largest: int | None = 0
+     late: int = 0
+     corrections: int = 0
++    late_ids: set[str] = field(default_factory=set)
+ 
+     @property
+     def is_blank(self) -> bool:
+@@ -53,8 +54,9 @@ class Page:
+         if self.largest is not None:
+             self.largest = max(self.largest, amount)
+ 
+-    def remove(self, amount: int) -> None:
++    def remove(self, amount: int, *, late: bool = False) -> None:
+         self.sales -= 1
++        self.late -= late
+         self.takings -= amount
+         if amount == self.largest:
+             self.largest = None

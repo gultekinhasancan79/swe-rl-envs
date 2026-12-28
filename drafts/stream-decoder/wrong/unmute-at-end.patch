@@ -1,0 +1,30 @@
+diff --git a/src/fieldlink/deframer.py b/src/fieldlink/deframer.py
+index 8efbfb2..e01c7be 100644
+--- a/src/fieldlink/deframer.py
++++ b/src/fieldlink/deframer.py
+@@ -90,6 +90,10 @@ class Deframer:
+         """
+         self._muted.add(channel)
+ 
++    def unmute(self, channel: int) -> None:
++        """The message is over: listen to ``channel`` again."""
++        self._muted.discard(channel)
++
+     def _take(self, piece: bytes) -> None:
+         """Add unescaped bytes to the current frame."""
+         self._crc = crc_hqx(piece, self._crc)
+diff --git a/src/fieldlink/session.py b/src/fieldlink/session.py
+index 8cd0f47..fa01ddf 100644
+--- a/src/fieldlink/session.py
++++ b/src/fieldlink/session.py
+@@ -53,6 +53,10 @@ class Session:
+             except ProtocolError as error:
+                 self._close(error)
+                 return
++            else:
++                if frame.ends_message:
++                    # The end can be in the same read as the rejection.
++                    self._deframer.unmute(frame.channel)
+ 
+     def hold(self) -> None:
+         """Stop calling handlers. Complete messages wait until :meth:`resume`."""

@@ -1,0 +1,171 @@
+diff --git a/src/fieldlink/deframer.py b/src/fieldlink/deframer.py
+index 8efbfb2..63051b9 100644
+--- a/src/fieldlink/deframer.py
++++ b/src/fieldlink/deframer.py
+@@ -9,6 +9,7 @@ from __future__ import annotations
+ 
+ import re
+ from binascii import crc_hqx
++from collections.abc import Iterator
+ 
+ from .frames import (
+     CHECKSUM,
+@@ -43,21 +44,25 @@ class Deframer:
+         self._length = 0
+         self._crc = CRC_START
+ 
+-    def feed(self, data: bytes) -> list[Frame]:
+-        """Take the next bytes and return the frames they complete.
++    def feed(self, data: bytes) -> Iterator[Frame]:
++        """Take the next bytes and yield the frames they complete.
++
++        Each frame is decoded when the caller asks for it. This used to return a
++        list, so by the time the session rejected a message and called mute(), the
++        rest of the read had been decoded already. If the end of the message was in
++        it, the channel stayed muted for the next message, which was lost.
+ 
+         A damaged frame is reported in its place in the sequence, because the
+         frames before it are still good.
+         """
+         data = bytes(data)
+-        frames: list[Frame] = []
+         position = 0
+         while position < len(data):
+             if self._escaped:
+                 self._escaped = False
+                 if data[position] == DELIMITER:
+                     self._start_frame()
+-                    frames.append(Frame(FrameType.DAMAGED))
++                    yield Frame(FrameType.DAMAGED)
+                 else:
+                     self._take(bytes([data[position] ^ ESCAPE_XOR]))
+                 position += 1
+@@ -73,10 +78,9 @@ class Deframer:
+             if data[stop] == DELIMITER:
+                 frame = self._finish()
+                 if frame is not None:
+-                    frames.append(frame)
++                    yield frame
+             else:
+                 self._escaped = True
+-        return frames
+ 
+     @property
+     def buffered(self) -> int:
+@@ -86,7 +90,9 @@ class Deframer:
+     def mute(self, channel: int) -> None:
+         """Drop what follows on ``channel``, up to the end of its message.
+ 
+-        Nothing of it is kept while it comes in.
++        Nothing of it is kept while it comes in. The frames are still reported, as
++        ``muted``: the device has paid for them with credit, and the session has to
++        see that nothing else arrives before the end of the message.
+         """
+         self._muted.add(channel)
+ 
+@@ -125,9 +131,8 @@ class Deframer:
+             payload=payload,
+             end=type_ == FrameType.DATA and bool(flags & FLAG_END),
+             dropped=size - len(payload),
++            muted=channel in self._muted and type_ != FrameType.OPEN,
+         )
+-        if channel in self._muted:
+-            if frame.ends_message:
+-                self._muted.discard(channel)
+-            return None
++        if frame.ends_message or type_ == FrameType.OPEN:
++            self._muted.discard(channel)
+         return frame
+diff --git a/src/fieldlink/frames.py b/src/fieldlink/frames.py
+index 021824d..e62002b 100644
+--- a/src/fieldlink/frames.py
++++ b/src/fieldlink/frames.py
+@@ -49,7 +49,8 @@ class Frame:
+     """One decoded frame.
+ 
+     ``type`` stays a plain number, since a device can send types we do not know.
+-    ``dropped`` counts the payload bytes that arrived but were not kept.
++    ``dropped`` counts the payload bytes that arrived but were not kept. ``muted``
++    marks what is left of a rejected message.
+     """
+ 
+     type: int
+@@ -57,6 +58,7 @@ class Frame:
+     payload: bytes = b""
+     end: bool = False
+     dropped: int = 0
++    muted: bool = False
+ 
+     @property
+     def size(self) -> int:
+diff --git a/src/fieldlink/messages.py b/src/fieldlink/messages.py
+index dc75749..e03c5c0 100644
+--- a/src/fieldlink/messages.py
++++ b/src/fieldlink/messages.py
+@@ -46,7 +46,6 @@ class Assembler:
+         self._limits = limits
+         self._knows_topic = knows_topic
+         self._open: dict[int, _Partial] = {}
+-        self._rejected: set[int] = set()
+ 
+     @property
+     def buffered(self) -> int:
+@@ -59,7 +58,6 @@ class Assembler:
+             raise ProtocolError(
+                 "channel-in-use", f"OPEN on channel {frame.channel} during a message"
+             )
+-        self._rejected.discard(frame.channel)
+ 
+         if frame.dropped:
+             raise self._reject(frame, "frame-too-big", f"OPEN with {frame.size} bytes")
+@@ -72,10 +70,6 @@ class Assembler:
+ 
+     def data(self, frame: Frame) -> Message | None:
+         """Add a piece of text. Returns the message if this was the last one."""
+-        if frame.channel in self._rejected:
+-            if frame.end:
+-                self._rejected.discard(frame.channel)
+-            return None
+         partial = self._open.get(frame.channel)
+         if partial is None:
+             raise ProtocolError(
+@@ -107,9 +101,6 @@ class Assembler:
+ 
+     def abort(self, frame: Frame) -> int:
+         """Forget a message its sender gave up on. Returns its size so far."""
+-        if frame.channel in self._rejected:
+-            self._rejected.discard(frame.channel)
+-            return 0
+         partial = self._open.pop(frame.channel, None)
+         if partial is None:
+             raise ProtocolError(
+@@ -119,6 +110,4 @@ class Assembler:
+ 
+     def _reject(self, frame: Frame, code: str, detail: str) -> MessageRejected:
+         partial = self._open.pop(frame.channel, None)
+-        if not frame.ends_message:
+-            self._rejected.add(frame.channel)
+         return MessageRejected(code, detail, size=partial.size if partial else 0)
+diff --git a/src/fieldlink/session.py b/src/fieldlink/session.py
+index 8cd0f47..4f3a7e4 100644
+--- a/src/fieldlink/session.py
++++ b/src/fieldlink/session.py
+@@ -78,13 +78,17 @@ class Session:
+     def _handle(self, frame: Frame) -> None:
+         if frame.type == FrameType.DATA:
+             self._window.charge(frame.size)
++            if frame.muted:
++                self._give_back(frame.size)
++                return
+             message = self._assembler.data(frame)
+             if message is not None:
+                 self._deliver(message)
+         elif frame.type == FrameType.OPEN:
+             self._assembler.open(frame)
+         elif frame.type == FrameType.ABORT:
+-            self._give_back(self._assembler.abort(frame))
++            if not frame.muted:
++                self._give_back(self._assembler.abort(frame))
+         elif frame.type == FrameType.PING and not frame.dropped:
+             self._reply(encode_frame(FrameType.PONG, payload=frame.payload))
+         elif frame.type == FrameType.DAMAGED:

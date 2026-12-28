@@ -1,0 +1,13 @@
+diff --git a/src/jobspool/recovery.py b/src/jobspool/recovery.py
+index dd2dd0e..535b5b7 100644
+--- a/src/jobspool/recovery.py
++++ b/src/jobspool/recovery.py
+@@ -27,6 +27,7 @@ def recover(
+             f"{directory}: records {state.position + 1} to {journal.first - 1} "
+             "are missing"
+         )
+-    for record in journal.records(after=state.position):
++    # Compaction deletes what the snapshot covers, so what is left is newer.
++    for record in journal.records():
+         state.apply(record)
+     return state, journal

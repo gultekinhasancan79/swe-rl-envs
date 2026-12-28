@@ -1,0 +1,14 @@
+diff --git a/src/fieldlink/session.py b/src/fieldlink/session.py
+index 8cd0f47..b8d1b79 100644
+--- a/src/fieldlink/session.py
++++ b/src/fieldlink/session.py
+@@ -108,9 +108,6 @@ class Session:
+             encode_frame(FrameType.REJECT, frame.channel, rejection.code.encode())
+         )
+         self._give_back(rejection.size)
+-        if not frame.ends_message:
+-            # Nobody is going to look at the rest, so do not buffer it.
+-            self._deframer.mute(frame.channel)
+ 
+     def _close(self, error: ProtocolError) -> None:
+         log.warning("closing connection: %s", error)

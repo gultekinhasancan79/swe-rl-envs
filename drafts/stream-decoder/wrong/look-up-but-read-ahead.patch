@@ -1,0 +1,125 @@
+diff --git a/src/fieldlink/deframer.py b/src/fieldlink/deframer.py
+index 8efbfb2..c2cf91d 100644
+--- a/src/fieldlink/deframer.py
++++ b/src/fieldlink/deframer.py
+@@ -9,6 +9,7 @@ from __future__ import annotations
+ 
+ import re
+ from binascii import crc_hqx
++from collections.abc import Container
+ 
+ from .frames import (
+     CHECKSUM,
+@@ -29,12 +30,13 @@ class Deframer:
+     """Incremental decoder for delimited, escaped frames.
+ 
+     At most ``max_frame`` bytes of a payload are kept. The rest of a longer one
+-    is counted in ``Frame.dropped`` and still covered by the checksum.
++    is counted in ``Frame.dropped`` and still covered by the checksum. On the
++    channels in ``muted`` nothing is kept.
+     """
+ 
+-    def __init__(self, max_frame: int) -> None:
++    def __init__(self, max_frame: int, muted: Container[int] = ()) -> None:
+         self._keep = HEADER.size + max_frame
+-        self._muted: set[int] = set()
++        self._muted = muted
+         self._escaped = False
+         self._start_frame()
+ 
+@@ -83,13 +85,6 @@ class Deframer:
+         """Payload bytes of the frame that is not complete yet."""
+         return max(0, len(self._body) - HEADER.size)
+ 
+-    def mute(self, channel: int) -> None:
+-        """Drop what follows on ``channel``, up to the end of its message.
+-
+-        Nothing of it is kept while it comes in.
+-        """
+-        self._muted.add(channel)
+-
+     def _take(self, piece: bytes) -> None:
+         """Add unescaped bytes to the current frame."""
+         self._crc = crc_hqx(piece, self._crc)
+@@ -126,8 +121,4 @@ class Deframer:
+             end=type_ == FrameType.DATA and bool(flags & FLAG_END),
+             dropped=size - len(payload),
+         )
+-        if channel in self._muted:
+-            if frame.ends_message:
+-                self._muted.discard(channel)
+-            return None
+         return frame
+diff --git a/src/fieldlink/messages.py b/src/fieldlink/messages.py
+index dc75749..cc12388 100644
+--- a/src/fieldlink/messages.py
++++ b/src/fieldlink/messages.py
+@@ -39,14 +39,17 @@ class Assembler:
+ 
+     ``knows_topic`` tells whether somebody handles a topic. Problems with a
+     single message raise :class:`MessageRejected`, violations of the protocol
+-    raise :class:`ProtocolError`.
++    raise :class:`ProtocolError`. ``rejected`` holds the channels with a rejected
++    message that has not ended yet.
+     """
+ 
+-    def __init__(self, limits: Limits, knows_topic: Callable[[str], bool]) -> None:
++    def __init__(
++        self, limits: Limits, knows_topic: Callable[[str], bool], rejected: set[int]
++    ) -> None:
+         self._limits = limits
+         self._knows_topic = knows_topic
+         self._open: dict[int, _Partial] = {}
+-        self._rejected: set[int] = set()
++        self._rejected = rejected
+ 
+     @property
+     def buffered(self) -> int:
+@@ -55,11 +58,10 @@ class Assembler:
+ 
+     def open(self, frame: Frame) -> None:
+         """Start a message."""
+-        if frame.channel in self._open:
++        if frame.channel in self._open or frame.channel in self._rejected:
+             raise ProtocolError(
+                 "channel-in-use", f"OPEN on channel {frame.channel} during a message"
+             )
+-        self._rejected.discard(frame.channel)
+ 
+         if frame.dropped:
+             raise self._reject(frame, "frame-too-big", f"OPEN with {frame.size} bytes")
+diff --git a/src/fieldlink/session.py b/src/fieldlink/session.py
+index 8cd0f47..c9f63d2 100644
+--- a/src/fieldlink/session.py
++++ b/src/fieldlink/session.py
+@@ -35,8 +35,9 @@ class Session:
+         self.closed = False
+         self._router = router
+         self._send = send
+-        self._deframer = Deframer(self.limits.max_frame)
+-        self._assembler = Assembler(self.limits, router.knows)
++        self._rejected: set[int] = set()
++        self._deframer = Deframer(self.limits.max_frame, self._rejected)
++        self._assembler = Assembler(self.limits, router.knows, self._rejected)
+         self._window = Window(self.limits.window)
+         self._holding = False
+         self._waiting: deque[Message] = deque()
+@@ -78,6 +79,8 @@ class Session:
+     def _handle(self, frame: Frame) -> None:
+         if frame.type == FrameType.DATA:
+             self._window.charge(frame.size)
++            if frame.channel in self._rejected:
++                self._give_back(frame.size)
+             message = self._assembler.data(frame)
+             if message is not None:
+                 self._deliver(message)
+@@ -108,9 +111,6 @@ class Session:
+             encode_frame(FrameType.REJECT, frame.channel, rejection.code.encode())
+         )
+         self._give_back(rejection.size)
+-        if not frame.ends_message:
+-            # Nobody is going to look at the rest, so do not buffer it.
+-            self._deframer.mute(frame.channel)
+ 
+     def _close(self, error: ProtocolError) -> None:
+         log.warning("closing connection: %s", error)

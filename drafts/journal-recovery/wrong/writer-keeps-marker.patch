@@ -1,0 +1,31 @@
+diff --git a/src/jobspool/compaction.py b/src/jobspool/compaction.py
+index b9c37e4..fd2fbb2 100644
+--- a/src/jobspool/compaction.py
++++ b/src/jobspool/compaction.py
+@@ -13,6 +13,8 @@ def compact(state: QueueState, journal: Journal, snapshots: SnapshotStore) -> in
+     The segments go last: until the snapshot is in place they are the only
+     copy. Returns the number of deleted segments.
+     """
++    # Write out the open batch first, so the snapshot is never ahead.
++    journal.flush()
+     snapshots.write(state.to_dict())
+     journal.roll()
+     return journal.drop_through(state.position)
+diff --git a/src/jobspool/journal.py b/src/jobspool/journal.py
+index 654a885..38af616 100644
+--- a/src/jobspool/journal.py
++++ b/src/jobspool/journal.py
+@@ -135,6 +135,13 @@ class Journal:
+         """Finish the current segment; the next record starts a new one."""
+         self.flush()
+         self._seal()
++        # An empty segment keeps the numbering when all others are deleted.
++        self._active = Segment(segment_path(self._directory, self._next), self._next)
++        if not self._segments or self._segments[-1].base != self._next:
++            self._active.path.touch()
++            self._segments.append(self._active)
++        else:
++            self._active = self._segments[-1]
+ 
+     def drop_through(self, position: int) -> int:
+         """Delete finished segments that end at ``position`` or before it."""

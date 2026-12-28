@@ -1,0 +1,14 @@
+diff --git a/src/fieldlink/deframer.py b/src/fieldlink/deframer.py
+index 8efbfb2..b04cc42 100644
+--- a/src/fieldlink/deframer.py
++++ b/src/fieldlink/deframer.py
+@@ -126,6 +126,9 @@ class Deframer:
+             end=type_ == FrameType.DATA and bool(flags & FLAG_END),
+             dropped=size - len(payload),
+         )
++        if type_ == FrameType.OPEN:
++            # A new message starts, so the rejected one is over.
++            self._muted.discard(channel)
+         if channel in self._muted:
+             if frame.ends_message:
+                 self._muted.discard(channel)

@@ -1,0 +1,345 @@
+diff --git a/src/tillbook/book.py b/src/tillbook/book.py
+index b295429..c2db4f7 100644
+--- a/src/tillbook/book.py
++++ b/src/tillbook/book.py
+@@ -6,7 +6,6 @@ from datetime import date, timedelta
+ 
+ from .pages import Page, Statement
+ from .records import Record
+-from .register import Register
+ from .shops import Shop
+ from .tradingday import ONE_DAY, TradingDays, each_day
+ from .watermark import Watermark
+@@ -18,95 +17,72 @@ class Book:
+     def __init__(self, shop: Shop) -> None:
+         self.shop = shop
+         self.days = TradingDays(shop.zone)
+-        self.register = Register(self.days)
+         self.watermark = Watermark(shop.grace)
+         self.oldest_open: date | None = None
+-        self._pages: dict[date, Page] = {}
++        # The first day without a statement. Days from here to ``oldest_open``
++        # are closed, but their statements have not been handed out yet.
++        self.next_statement: date | None = None
++        # Open pages, and closed ones until their sales are forgotten.
++        self.pages: dict[date, Page] = {}
++
++    @property
++    def register(self) -> dict[str, tuple[Page, Record]]:
++        """Page and latest version of every sale that is still known."""
++        return {
++            sale_id: (self.pages[day], record)
++            for day in sorted(self.pages)
++            for sale_id, record in self.pages[day].records.items()
++        }
+ 
+     def enter(self, record: Record) -> None:
+         """Book one record. Versions that are not news are ignored."""
+-        known = self.register.latest(record.sale_id)
++        page, known = self.register.get(record.sale_id, (None, None))
+         if known is not None and known.rev >= record.rev:
+             return
+-        if known is not None and not known.is_void:
+-            self._take_off(known)
+-        if not record.is_void:
+-            self._put_on(record)
+-        self.register.file(record)
++        if known is not None and page.day >= self.oldest_open:
++            page.remove(record.sale_id)
++        elif known is not None and not known.is_void:
++            self._page(self.oldest_open).corrections -= known.amount
++        own_day = self.days.day_of(record.at)
++        day = own_day if self.oldest_open is None else max(own_day, self.oldest_open)
++        self._page(day).add(record, late=own_day < day)
+ 
+         self.watermark.observe(record.at)
+-        if self.oldest_open is None:
+-            self.oldest_open = self.days.day_of(self.watermark.reached)
++        self.oldest_open = self.days.day_of(self.watermark.reached)
++        if self.next_statement is None:
++            self.next_statement = self.oldest_open
+ 
+     def close_due(self) -> list[Statement]:
+-        """Close the days that the watermark has passed, oldest first."""
++        """Return the statements of the days closed since the last time."""
+         if self.oldest_open is None:
+             return []
+-        reached = self.days.day_of(self.watermark.reached)
+-        if reached <= self.oldest_open:
+-            return []
+-        closing = list(each_day(self.oldest_open, reached - ONE_DAY))
+-        statements = [self._statement(day) for day in closing]
+-        for day in closing:
+-            self._pages.pop(day, None)
+-        self.oldest_open = reached
+-        self.register.forget_before(reached - timedelta(days=self.shop.keep_days))
++        due = list(each_day(self.next_statement, self.oldest_open - ONE_DAY))
++        statements = [self._statement(day) for day in due]
++        self.next_statement = self.oldest_open
++        keep = self.oldest_open - timedelta(days=self.shop.keep_days)
++        self.pages = {day: page for day, page in self.pages.items() if day >= keep}
+         return statements
+ 
+     def open_pages(self) -> list[Statement]:
+         """The open pages as they stand, up to the last one with an entry."""
+         if self.oldest_open is None:
+             return []
+-        written = [day for day, page in self._pages.items() if not page.is_blank]
+-        last = max(written, default=self.oldest_open)
++        written = [day for day, page in self.pages.items() if not page.is_blank]
++        last = max([self.oldest_open, *written])
+         return [self._statement(day) for day in each_day(self.oldest_open, last)]
+ 
+-    def corrections(self) -> dict[date, int]:
+-        """Corrections on open pages, for the pages that have any."""
+-        return {day: page.corrections for day, page in self._pages.items() if page.corrections}
+-
+-    def reopen(self, oldest_open: date | None, corrections: dict[date, int]) -> None:
+-        """Write the open pages again from the sales in the register."""
+-        self.oldest_open = oldest_open
+-        self._pages = {}
+-        for day, amount in corrections.items():
+-            self._page(day).corrections = amount
+-        for sale in self.register:
+-            day = self.days.day_of(sale.at)
+-            if not sale.is_void and not self._is_closed(day):
+-                self._page(day).add(sale.amount)
+-
+-    def _put_on(self, sale: Record) -> None:
+-        day = self.days.day_of(sale.at)
+-        if self._is_closed(day):
+-            self._page(self.oldest_open).add(sale.amount, late=True)
+-        else:
+-            self._page(day).add(sale.amount)
+-
+-    def _take_off(self, sale: Record) -> None:
+-        day = self.days.day_of(sale.at)
+-        if self._is_closed(day):
+-            self._page(self.oldest_open).corrections -= sale.amount
+-        else:
+-            self._page(day).remove(sale.amount)
+-
+-    def _is_closed(self, day: date) -> bool:
+-        return self.oldest_open is not None and day < self.oldest_open
+-
+     def _page(self, day: date) -> Page:
+-        return self._pages.setdefault(day, Page())
++        return self.pages.setdefault(day, Page(day))
+ 
+     def _statement(self, day: date) -> Statement:
+-        page = self._pages.get(day, Page())
+-        if page.largest is None:
+-            page.largest = max(self.register.amounts(day), default=0)
++        page = self.pages.get(day, Page(day))
+         return Statement(
+             shop=self.shop.name,
+             day=day,
+             hours=self.days.hours_in(day),
+-            sales=page.sales,
+-            takings=page.takings,
+-            largest=page.largest,
+-            late=page.late,
++            sales=len(page.amounts),
++            takings=sum(page.amounts),
++            largest=max(page.amounts, default=0),
++            late=len(page.late),
+             corrections=page.corrections,
+         )
+diff --git a/src/tillbook/checkpoint.py b/src/tillbook/checkpoint.py
+index c483934..19a2801 100644
+--- a/src/tillbook/checkpoint.py
++++ b/src/tillbook/checkpoint.py
+@@ -1,7 +1,6 @@
+ """Saving a desk between two runs.
+ 
+-The register is written out in full. The open pages are not: they are written
+-again from the register when the file is read.
++Everything goes into the file page by page.
+ """
+ 
+ from __future__ import annotations
+@@ -15,10 +14,11 @@ from pathlib import Path
+ from .book import Book
+ from .desk import Desk
+ from .errors import TillbookError
++from .pages import Page
+ from .records import format_instant, parse_instant, parse_record
+ from .shops import Shop
+ 
+-FORMAT = 3
++FORMAT = 4
+ 
+ 
+ def save(desk: Desk, path: str | Path) -> None:
+@@ -44,23 +44,32 @@ def load(path: str | Path, shops: Iterable[Shop]) -> Desk:
+     return desk
+ 
+ 
+-def _dump(book: Book) -> dict:
+-    reached, oldest_open = book.watermark.reached, book.oldest_open
++def _dump(book: Book) -> dict | None:
++    if book.oldest_open is None:
++        return None
+     return {
+-        "watermark": None if reached is None else format_instant(reached),
+-        "oldest_open": None if oldest_open is None else oldest_open.isoformat(),
+-        "corrections": {day.isoformat(): amount for day, amount in book.corrections().items()},
+-        "register": [record.as_dict() for record in book.register],
++        "watermark": format_instant(book.watermark.reached),
++        "oldest_open": book.oldest_open.isoformat(),
++        "next_statement": book.next_statement.isoformat(),
++        "pages": [
++            {
++                "day": page.day.isoformat(),
++                "records": [record.as_dict() for record in page.records.values()],
++                "late": sorted(page.late),
++                "corrections": page.corrections,
++            }
++            for page in book.pages.values()
++        ],
+     }
+ 
+ 
+-def _restore(book: Book, saved: dict) -> None:
+-    if saved["watermark"] is None:
++def _restore(book: Book, saved: dict | None) -> None:
++    if saved is None:
+         return
+     book.watermark.reached = parse_instant(saved["watermark"])
+-    for entry in saved["register"]:
+-        book.register.file(parse_record(entry))
+-    book.reopen(
+-        date.fromisoformat(saved["oldest_open"]),
+-        {date.fromisoformat(day): amount for day, amount in saved["corrections"].items()},
+-    )
++    book.oldest_open = date.fromisoformat(saved["oldest_open"])
++    book.next_statement = date.fromisoformat(saved["next_statement"])
++    for page in saved["pages"]:
++        day = date.fromisoformat(page["day"])
++        records = {record.sale_id: record for record in map(parse_record, page["records"])}
++        book.pages[day] = Page(day, records, set(page["late"]), page["corrections"])
+diff --git a/src/tillbook/pages.py b/src/tillbook/pages.py
+index 3ccf274..d259f67 100644
+--- a/src/tillbook/pages.py
++++ b/src/tillbook/pages.py
+@@ -2,9 +2,11 @@
+ 
+ from __future__ import annotations
+ 
+-from dataclasses import asdict, dataclass
++from dataclasses import asdict, dataclass, field
+ from datetime import date
+ 
++from .records import Record
++
+ 
+ @dataclass(frozen=True)
+ class Statement:
+@@ -29,32 +31,30 @@ class Statement:
+ 
+ @dataclass
+ class Page:
+-    """Running figures for a day that is still open.
++    """The records booked on one day, voids included, and what was taken back.
+ 
+-    ``largest`` is ``None`` after the largest sale has left the page. Finding
+-    the runner-up means going through the sales, so it is put off until
+-    somebody wants to read the figure.
++    A page has to know its sales. Which page a sale is on depends on the days that
++    were closed when it came in, so nobody can tell from the sale afterwards.
+     """
+ 
+-    sales: int = 0
+-    takings: int = 0
+-    largest: int | None = 0
+-    late: int = 0
++    day: date
++    records: dict[str, Record] = field(default_factory=dict)
++    late: set[str] = field(default_factory=set)
+     corrections: int = 0
+ 
++    @property
++    def amounts(self) -> list[int]:
++        return [record.amount for record in self.records.values() if not record.is_void]
++
+     @property
+     def is_blank(self) -> bool:
+-        return self.sales == 0 and self.corrections == 0
+-
+-    def add(self, amount: int, *, late: bool = False) -> None:
+-        self.sales += 1
+-        self.takings += amount
+-        self.late += late
+-        if self.largest is not None:
+-            self.largest = max(self.largest, amount)
+-
+-    def remove(self, amount: int) -> None:
+-        self.sales -= 1
+-        self.takings -= amount
+-        if amount == self.largest:
+-            self.largest = None
++        return not self.amounts and self.corrections == 0
++
++    def add(self, record: Record, *, late: bool) -> None:
++        self.records[record.sale_id] = record
++        if late and not record.is_void:
++            self.late.add(record.sale_id)
++
++    def remove(self, sale_id: str) -> None:
++        del self.records[sale_id]
++        self.late.discard(sale_id)
+diff --git a/src/tillbook/register.py b/src/tillbook/register.py
+deleted file mode 100644
+index 6ded1f9..0000000
+--- a/src/tillbook/register.py
++++ /dev/null
+@@ -1,49 +0,0 @@
+-"""The latest version of every sale that can still change."""
+-
+-from __future__ import annotations
+-
+-from collections.abc import Iterator
+-from datetime import date
+-
+-from .records import Record
+-from .tradingday import TradingDays
+-
+-
+-class Register:
+-    """Sales by id.
+-
+-    Voided sales stay in here as well. Tills repeat themselves when the line is
+-    bad, and a repeated first version must not bring a cancelled sale back.
+-    """
+-
+-    def __init__(self, days: TradingDays) -> None:
+-        self._days = days
+-        self._latest: dict[str, Record] = {}
+-
+-    def __len__(self) -> int:
+-        return len(self._latest)
+-
+-    def __iter__(self) -> Iterator[Record]:
+-        return iter(self._latest.values())
+-
+-    def latest(self, sale_id: str) -> Record | None:
+-        return self._latest.get(sale_id)
+-
+-    def file(self, record: Record) -> None:
+-        self._latest[record.sale_id] = record
+-
+-    def amounts(self, day: date) -> list[int]:
+-        """The amounts of all sales of ``day`` that have not been voided."""
+-        return [
+-            record.amount
+-            for record in self
+-            if not record.is_void and self._days.day_of(record.at) == day
+-        ]
+-
+-    def forget_before(self, day: date) -> None:
+-        """Drop the sales of all days before ``day``."""
+-        self._latest = {
+-            sale_id: record
+-            for sale_id, record in self._latest.items()
+-            if self._days.day_of(record.at) >= day
+-        }

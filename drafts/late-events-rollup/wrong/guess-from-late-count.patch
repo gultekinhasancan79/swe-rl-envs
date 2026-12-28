@@ -1,0 +1,33 @@
+diff --git a/src/tillbook/book.py b/src/tillbook/book.py
+index b295429..4040434 100644
+--- a/src/tillbook/book.py
++++ b/src/tillbook/book.py
+@@ -86,7 +86,12 @@ class Book:
+     def _take_off(self, sale: Record) -> None:
+         day = self.days.day_of(sale.at)
+         if self._is_closed(day):
+-            self._page(self.oldest_open).corrections -= sale.amount
++            page = self._page(self.oldest_open)
++            if page.late:
++                # The sale came in late and is on the open page, not on its own.
++                page.remove(sale.amount, late=True)
++            else:
++                page.corrections -= sale.amount
+         else:
+             self._page(day).remove(sale.amount)
+ 
+diff --git a/src/tillbook/pages.py b/src/tillbook/pages.py
+index 3ccf274..33525da 100644
+--- a/src/tillbook/pages.py
++++ b/src/tillbook/pages.py
+@@ -53,8 +53,9 @@ class Page:
+         if self.largest is not None:
+             self.largest = max(self.largest, amount)
+ 
+-    def remove(self, amount: int) -> None:
++    def remove(self, amount: int, *, late: bool = False) -> None:
+         self.sales -= 1
++        self.late -= late
+         self.takings -= amount
+         if amount == self.largest:
+             self.largest = None

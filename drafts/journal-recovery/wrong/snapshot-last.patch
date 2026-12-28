@@ -1,0 +1,57 @@
+diff --git a/src/jobspool/compaction.py b/src/jobspool/compaction.py
+index b9c37e4..6343542 100644
+--- a/src/jobspool/compaction.py
++++ b/src/jobspool/compaction.py
+@@ -10,9 +10,10 @@ from .state import QueueState
+ def compact(state: QueueState, journal: Journal, snapshots: SnapshotStore) -> int:
+     """Store ``state`` as the snapshot and delete the segments it replaces.
+ 
+-    The segments go last: until the snapshot is in place they are the only
+-    copy. Returns the number of deleted segments.
++    Returns the number of deleted segments.
+     """
+-    snapshots.write(state.to_dict())
+     journal.roll()
+-    return journal.drop_through(state.position)
++    dropped = journal.drop_through(state.position)
++    # Last, so that the snapshot is never ahead of the journal.
++    snapshots.write(state.to_dict())
++    return dropped
+diff --git a/src/jobspool/journal.py b/src/jobspool/journal.py
+index 654a885..939ad70 100644
+--- a/src/jobspool/journal.py
++++ b/src/jobspool/journal.py
+@@ -148,6 +148,15 @@ class Journal:
+             dropped += 1
+         return dropped
+ 
++    def restart_after(self, position: int) -> None:
++        """Forget all records and number the next one ``position + 1``."""
++        if not self._readonly:
++            for segment in self._segments:
++                segment.path.unlink()
++        self._segments.clear()
++        self._active = None
++        self._next = position + 1
++
+     def close(self) -> None:
+         self.flush()
+         self._seal()
+diff --git a/src/jobspool/recovery.py b/src/jobspool/recovery.py
+index dd2dd0e..d3aa8da 100644
+--- a/src/jobspool/recovery.py
++++ b/src/jobspool/recovery.py
+@@ -27,6 +27,13 @@ def recover(
+             f"{directory}: records {state.position + 1} to {journal.first - 1} "
+             "are missing"
+         )
++    if journal.position < state.position:
++        # The snapshot holds everything the journal has and more: compaction
++        # emptied the journal, or was killed before the last batch was written.
++        # Numbering on from the journal alone would hand out positions that the
++        # snapshot covers already, and the next recovery would skip the records.
++        # Finish that compaction and continue behind the snapshot.
++        journal.restart_after(state.position)
+     for record in journal.records(after=state.position):
+         state.apply(record)
+     return state, journal

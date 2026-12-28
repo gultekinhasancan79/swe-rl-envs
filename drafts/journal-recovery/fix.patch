@@ -1,0 +1,72 @@
+diff --git a/src/jobspool/journal.py b/src/jobspool/journal.py
+index 654a885..900bb3a 100644
+--- a/src/jobspool/journal.py
++++ b/src/jobspool/journal.py
+@@ -29,7 +29,8 @@ class Journal:
+ 
+     ``batch`` records are collected and written together. A segment that holds
+     ``segment_records`` records or more is not extended any further. With
+-    ``readonly`` the files are left exactly as they are.
++    ``readonly`` the files are left exactly as they are. ``covered`` is the
++    position of the snapshot: records up to there are not needed here.
+     """
+ 
+     def __init__(
+@@ -39,6 +40,7 @@ class Journal:
+         batch: int = 1,
+         segment_records: int = 1000,
+         readonly: bool = False,
++        covered: int = 0,
+     ) -> None:
+         if batch < 1:
+             raise ValueError("batch must be at least 1")
+@@ -48,6 +50,7 @@ class Journal:
+         self._batch = batch
+         self._segment_records = segment_records
+         self._readonly = readonly
++        self._covered = covered
+ 
+         self._segments: list[Segment] = []
+         self._active: Segment | None = None
+@@ -87,7 +90,8 @@ class Journal:
+         """Count the records on disk and cut off an incomplete last line."""
+         found = list_segments(self._directory)
+         for segment in found:
+-            if self._segments and segment.base != self._next:
++            hole_is_covered = self._next < segment.base <= self._covered + 1
++            if self._segments and segment.base != self._next and not hole_is_covered:
+                 raise JournalGap(
+                     f"{segment.path.name} should start at record {self._next}"
+                 )
+@@ -97,7 +101,15 @@ class Journal:
+             segment.count = len(contents.ops)
+             self._segments.append(segment)
+             self._next = segment.end + 1
+-        if self._segments and self._segments[-1].count < self._segment_records:
++        # Root cause of the lost records: numbering used to go on from the files
++        # alone. The snapshot can be ahead of them, because compaction deleted
++        # every segment or because a kill caught it with a batch unwritten. The
++        # new records then got positions the snapshot already covers, and the
++        # next recovery skipped them. So go on after whichever is further, and
++        # in a new segment, since a line's place in its file is its position.
++        if self._next <= self._covered:
++            self._next = self._covered + 1
++        elif self._segments and self._segments[-1].count < self._segment_records:
+             self._active = self._segments[-1]
+ 
+     # -- writing ---------------------------------------------------------------
+diff --git a/src/jobspool/recovery.py b/src/jobspool/recovery.py
+index dd2dd0e..75d121b 100644
+--- a/src/jobspool/recovery.py
++++ b/src/jobspool/recovery.py
+@@ -21,7 +21,9 @@ def recover(
+     stored = SnapshotStore(directory).load()
+     state = QueueState() if stored is None else QueueState.from_dict(stored)
+ 
+-    journal = Journal(directory, readonly=readonly, **options)
++    journal = Journal(
++        directory, readonly=readonly, covered=state.position, **options
++    )
+     if journal.first is not None and journal.first > state.position + 1:
+         raise JournalGap(
+             f"{directory}: records {state.position + 1} to {journal.first - 1} "

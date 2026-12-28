@@ -1,0 +1,34 @@
+diff --git a/src/jobspool/journal.py b/src/jobspool/journal.py
+index 654a885..6cbe9b8 100644
+--- a/src/jobspool/journal.py
++++ b/src/jobspool/journal.py
+@@ -148,6 +148,17 @@ class Journal:
+             dropped += 1
+         return dropped
+ 
++    def restart_after(self, position: int) -> None:
++        """Drop the segments the snapshot replaced; go on after ``position``."""
++        for segment in list(self._segments):
++            if segment.base <= position:
++                if not self._readonly:
++                    segment.path.unlink()
++                self._segments.remove(segment)
++        if not self._segments:
++            self._active = None
++            self._next = position + 1
++
+     def close(self) -> None:
+         self.flush()
+         self._seal()
+diff --git a/src/jobspool/recovery.py b/src/jobspool/recovery.py
+index dd2dd0e..569421e 100644
+--- a/src/jobspool/recovery.py
++++ b/src/jobspool/recovery.py
+@@ -27,6 +27,7 @@ def recover(
+             f"{directory}: records {state.position + 1} to {journal.first - 1} "
+             "are missing"
+         )
++    journal.restart_after(state.position)
+     for record in journal.records(after=state.position):
+         state.apply(record)
+     return state, journal

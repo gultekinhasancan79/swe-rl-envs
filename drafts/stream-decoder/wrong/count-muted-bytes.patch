@@ -1,0 +1,83 @@
+diff --git a/src/fieldlink/deframer.py b/src/fieldlink/deframer.py
+index 8efbfb2..af27c11 100644
+--- a/src/fieldlink/deframer.py
++++ b/src/fieldlink/deframer.py
+@@ -35,6 +35,8 @@ class Deframer:
+     def __init__(self, max_frame: int) -> None:
+         self._keep = HEADER.size + max_frame
+         self._muted: set[int] = set()
++        #: DATA bytes dropped on muted channels, for flow control.
++        self.muted_bytes = 0
+         self._escaped = False
+         self._start_frame()
+ 
+@@ -90,6 +92,10 @@ class Deframer:
+         """
+         self._muted.add(channel)
+ 
++    def unmute(self, channel: int) -> None:
++        """The message is over: listen to ``channel`` again."""
++        self._muted.discard(channel)
++
+     def _take(self, piece: bytes) -> None:
+         """Add unescaped bytes to the current frame."""
+         self._crc = crc_hqx(piece, self._crc)
+@@ -127,6 +133,7 @@ class Deframer:
+             dropped=size - len(payload),
+         )
+         if channel in self._muted:
++            self.muted_bytes += frame.size
+             if frame.ends_message:
+                 self._muted.discard(channel)
+             return None
+diff --git a/src/fieldlink/messages.py b/src/fieldlink/messages.py
+index dc75749..595c963 100644
+--- a/src/fieldlink/messages.py
++++ b/src/fieldlink/messages.py
+@@ -70,6 +70,9 @@ class Assembler:
+             raise self._reject(frame, "busy", f"{len(self._open)} messages open")
+         self._open[frame.channel] = _Partial(topic)
+ 
++    def is_rejected(self, channel: int) -> bool:
++        return channel in self._rejected
++
+     def data(self, frame: Frame) -> Message | None:
+         """Add a piece of text. Returns the message if this was the last one."""
+         if frame.channel in self._rejected:
+diff --git a/src/fieldlink/session.py b/src/fieldlink/session.py
+index 8cd0f47..5857e2b 100644
+--- a/src/fieldlink/session.py
++++ b/src/fieldlink/session.py
+@@ -45,7 +45,12 @@ class Session:
+         """Process the bytes of one read."""
+         if self.closed:
+             return
+-        for frame in self._deframer.feed(data):
++        frames = self._deframer.feed(data)
++        if self._deframer.muted_bytes:
++            self._window.available -= self._deframer.muted_bytes
++            self._give_back(self._deframer.muted_bytes)
++            self._deframer.muted_bytes = 0
++        for frame in frames:
+             try:
+                 self._handle(frame)
+             except MessageRejected as rejection:
+@@ -53,6 +58,9 @@ class Session:
+             except ProtocolError as error:
+                 self._close(error)
+                 return
++            else:
++                if frame.ends_message:
++                    self._deframer.unmute(frame.channel)
+ 
+     def hold(self) -> None:
+         """Stop calling handlers. Complete messages wait until :meth:`resume`."""
+@@ -78,6 +86,8 @@ class Session:
+     def _handle(self, frame: Frame) -> None:
+         if frame.type == FrameType.DATA:
+             self._window.charge(frame.size)
++            if self._assembler.is_rejected(frame.channel):
++                self._give_back(frame.size)
+             message = self._assembler.data(frame)
+             if message is not None:
+                 self._deliver(message)

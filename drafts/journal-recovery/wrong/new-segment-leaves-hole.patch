@@ -1,0 +1,30 @@
+diff --git a/src/jobspool/journal.py b/src/jobspool/journal.py
+index 654a885..1201c73 100644
+--- a/src/jobspool/journal.py
++++ b/src/jobspool/journal.py
+@@ -148,6 +148,11 @@ class Journal:
+             dropped += 1
+         return dropped
+ 
++    def start_at(self, position: int) -> None:
++        """Number the next record ``position``, in a segment of its own."""
++        self._next = position
++        self._active = None
++
+     def close(self) -> None:
+         self.flush()
+         self._seal()
+diff --git a/src/jobspool/recovery.py b/src/jobspool/recovery.py
+index dd2dd0e..4fd88a5 100644
+--- a/src/jobspool/recovery.py
++++ b/src/jobspool/recovery.py
+@@ -27,6 +27,9 @@ def recover(
+             f"{directory}: records {state.position + 1} to {journal.first - 1} "
+             "are missing"
+         )
++    if journal.position < state.position:
++        # Never number a record at or below the snapshot.
++        journal.start_at(state.position + 1)
+     for record in journal.records(after=state.position):
+         state.apply(record)
+     return state, journal
