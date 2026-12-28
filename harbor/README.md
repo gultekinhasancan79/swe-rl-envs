@@ -1,13 +1,15 @@
 # swe-rl-envs for Harbor
 
-Two small Python bug-fix tasks, packaged for
+Four small Python tasks, packaged for
 [Harbor](https://docs.harborframework.com). Their graders were attacked before they
 were published, and the attacks run in CI.
 
-| Task | Defect |
+| Task | Work |
 | --- | --- |
 | `gultekinhasancan79/cursor-pagination` | An API client stops at a short page and drops the rest |
 | `gultekinhasancan79/runlog-rollup` | Counts leak from one input file into the next |
+| `gultekinhasancan79/refund-conditions` | A calculator breaks its written conditions, and so does one of the visible tests |
+| `gultekinhasancan79/session-pool` | A session pool gets a limit, a waiting line, timeouts, resizing and a shutdown |
 
 ```bash
 harbor run -d gultekinhasancan79/swe-rl-envs -a oracle
@@ -17,7 +19,20 @@ harbor run -d gultekinhasancan79/swe-rl-envs -a oracle
 and should score 0.0. For a real agent, give its name and a model.
 
 This is a sample of how the author builds and tests graders, and not a benchmark:
-two tasks say little about a model, and none has been measured on them.
+four tasks say little about a model.
+
+## Measured models
+
+Attempts that got reward 1 in Harbor 0.31.0 with Claude Code 2.1.358, on 28 December 2026:
+
+| Task | `claude-haiku-4-5` | `claude-haiku-5-5` | `claude-sonnet-5-6` |
+| --- | ---: | ---: | ---: |
+| `cursor-pagination` | not run | 5 of 5 | not run |
+| `runlog-rollup` | not run | 5 of 5 | not run |
+| `refund-conditions` | 0 of 5 | 5 of 5 | 5 of 5 |
+| `session-pool` | 0 of 5 | 4 of 5 | 5 of 5 |
+
+Five attempts do not tell 4 of 5 from 5 of 5.
 
 ## Network
 

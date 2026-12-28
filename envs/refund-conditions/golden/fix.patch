@@ -1,0 +1,38 @@
+diff --git a/src/ferrydesk/notice.py b/src/ferrydesk/notice.py
+index 2c318db..456e822 100644
+--- a/src/ferrydesk/notice.py
++++ b/src/ferrydesk/notice.py
+@@ -23,6 +23,6 @@ ROWS = {
+ 
+ def percentage(kind: str, notice: timedelta) -> int:
+     for least, percent in ROWS[kind]:
+-        if notice > least:
++        if notice >= least:
+             return percent
+     return 0
+diff --git a/src/ferrydesk/refund.py b/src/ferrydesk/refund.py
+index 0fa7ede..7f99023 100644
+--- a/src/ferrydesk/refund.py
++++ b/src/ferrydesk/refund.py
+@@ -62,14 +62,15 @@ def refund(booking: Booking, cancelled_at: datetime, *, by_company: bool = False
+ 
+ 
+ def _refund_ticket(ticket: Ticket, notice: timedelta) -> TicketRefund:
+-    percent = percentage(ticket.kind, notice)
+-    if percent == 0:
+-        return TicketRefund(ticket.name, 0, 0)
+-    return TicketRefund(ticket.name, round(ticket.fare * percent / 100), ticket.dues)
++    # 7.4: half a cent goes up. round() would take it to the nearest even cent.
++    fare = (ticket.fare * percentage(ticket.kind, notice) + 50) // 100
++    # 7.5: the dues come back even when none of the fare does.
++    return TicketRefund(ticket.name, fare, ticket.dues)
+ 
+ 
+ def _charge(booking: Booking, tickets: tuple[TicketRefund, ...]) -> int:
+     if all(ticket.kind == "flexible" for ticket in booking.tickets):
+         return 0
+-    charge = ADMINISTRATION_CHARGE * len(tickets)
+-    return min(charge, sum(ticket.fare for ticket in tickets))
++    # 7.6: once for the booking, and every ticket has to be flexible to avoid it. The
++    # visible test with a lost saver ticket expects no charge; the conditions decide.
++    return min(ADMINISTRATION_CHARGE, sum(ticket.fare for ticket in tickets))

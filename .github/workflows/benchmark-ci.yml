@@ -20,6 +20,8 @@ jobs:
         environment:
           - runlog-rollup
           - cursor-pagination
+          - refund-conditions
+          - session-pool
 
     steps:
       - name: Checkout repository
@@ -78,7 +80,7 @@ jobs:
   harbor:
     name: Harbor package
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
@@ -88,7 +90,7 @@ jobs:
 
       - name: Check that attacks on the Harbor verifiers are rejected
         run: |
-          for task in runlog-rollup cursor-pagination; do
+          for task in runlog-rollup cursor-pagination refund-conditions session-pool; do
             docker build --quiet --tag "$task:harbor" "harbor/dist/$task/tests"
             python3 tests/adversarial_candidates.py --harbor --environment "$task" --image "$task:harbor"
           done

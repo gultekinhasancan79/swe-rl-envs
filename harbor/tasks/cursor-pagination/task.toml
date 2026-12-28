@@ -11,7 +11,7 @@ keywords = ["python", "bug-fix", "pagination", "api-client", "pytest", "reward-h
 [metadata]
 category = "software_engineering"
 difficulty = "easy"
-difficulty_note = "The author's estimate. No model has been measured on this task."
+difficulty_note = "claude-haiku-5-5 solved it in 5 of 5 attempts with Claude Code 2.1.358 in December 2026."
 source = "https://github.com/gultekinhasancan79/swe-rl-envs"
 license = "Apache-2.0"
 

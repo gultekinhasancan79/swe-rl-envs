@@ -13,6 +13,12 @@ The attempts were made by a small current model in a plain folder, not with Harb
 Each result was checked with `hidden/check.py` and at least two seeds. One defect with
 a precise README is therefore not hard enough, even when it spans several modules.
 
+The rules of `late-events-rollup` were also tried as a feature to build from nothing, this
+time in Harbor. `claude-haiku-5-5` built it in 4 of 5 attempts. The fifth was rejected for
+refusing `keep_days: 0`, which the document of that trial did not mention, so it does not
+count against the model. Many precise rules are not hard enough either. What came out of
+this is [`session-pool`](../envs/session-pool), whose rules meet in time.
+
 Each draft holds:
 
 ```text

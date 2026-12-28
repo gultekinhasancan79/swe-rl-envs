@@ -432,6 +432,8 @@ def main() -> int:
     parser.add_argument("--scenarios", type=int, required=True)
     parser.add_argument("--after-step", type=int, required=True)
     parser.add_argument("--failures", type=int, required=True)
+    parser.add_argument("--disputed", action="append", default=[], metavar="TEST",
+                        help="visible test that contradicts the task, not run")
     parser.add_argument("--run-as", type=int, metavar="UID",
                         help="user for candidate code; needs root")
     args = parser.parse_args()
@@ -450,6 +452,10 @@ def main() -> int:
         # The repo's own pytest config, which gate 3 has checksummed. Naming it
         # keeps pytest from picking up another file that outranks it.
         config = ["-c", str(args.repo / "pyproject.toml")]
+        # A test that the task text overrules. A correct candidate fails it, so it
+        # cannot count; the judge asks for the behaviour that the text demands.
+        config += [f"--deselect={test}" for test in args.disputed]
+        left_out = f" ({len(args.disputed)} disputed left out)" if args.disputed else ""
         # The checksummed files by name, so that a test the candidate added neither
         # counts nor changes the count.
         names = [line.split(maxsplit=1)[1] for line in
@@ -457,7 +463,7 @@ def main() -> int:
         visible = [str(args.repo / name) for name in names if name.startswith("tests/test_")]
         gates.step("Visible suite")
         gates.result(run_suite(sandbox, args.repo, [*config, *visible], args.visible),
-                     f"visible suite: {args.visible} passed",
+                     f"visible suite: {args.visible} passed{left_out}",
                      "visible suite did not pass cleanly")
 
         # Copied to a scratch directory, where this gate runs them under a config
@@ -478,7 +484,7 @@ def main() -> int:
         total = args.visible + args.heldout
         gates.result(
             run_suite(sandbox, hidden, [*config, *visible, str(hidden)], total),
-            f"combined run: {total} passed in a single interpreter",
+            f"combined run: {total} passed in a single interpreter{left_out}",
             "suites do not pass when run together in one process")
 
         # The seed is printed only after every answer has been compared.

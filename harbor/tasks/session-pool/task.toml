@@ -1,0 +1,43 @@
+schema_version = "1.4"
+artifacts = ["/work/repo"]
+
+[task]
+name = "gultekinhasancan79/session-pool"
+version = "0.1.0"
+description = "Give an asyncio session pool a limit, a waiting line, timeouts, resizing and a shutdown that survive cancellation at any moment. Graded by held-out tests and an out-of-process judge."
+authors = [{ name = "Hasancan Gültekin" }]
+keywords = ["python", "asyncio", "feature", "concurrency", "cancellation", "pytest"]
+
+[metadata]
+category = "software_engineering"
+difficulty = "medium"
+difficulty_note = "Claude Code 2.1.358, December 2026: claude-haiku-4-5 0 of 5, claude-haiku-5-5 4 of 5, claude-sonnet-5-6 5 of 5."
+source = "https://github.com/gultekinhasancan79/swe-rl-envs"
+license = "Apache-2.0"
+
+# The agent's code is graded in a container of its own, offline. It is graded as
+# it stands in /work/repo; test.sh discards everything else Harbor brings along.
+[verifier]
+environment_mode = "separate"
+timeout_sec = 420.0
+user = "root"
+
+[verifier.environment]
+network_mode = "no-network"
+build_timeout_sec = 600.0
+cpus = 1
+memory_mb = 1024
+
+# Open while Harbor installs the agent. During the agent's turn Harbor allows its
+# model's host and nothing else: the solutions are public.
+[environment]
+network_mode = "public"
+build_timeout_sec = 600.0
+workdir = "/work/repo"
+cpus = 1
+memory_mb = 2048
+
+[agent]
+network_mode = "no-network"
+timeout_sec = 1800.0
+user = "agent"

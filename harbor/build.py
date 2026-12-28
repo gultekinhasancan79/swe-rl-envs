@@ -29,7 +29,7 @@ DATASET = '''schema_version = "1.0"
 [dataset]
 name = "gultekinhasancan79/swe-rl-envs"
 version = "0.1.0"
-description = "Small Python bug-fix tasks whose graders were attacked before they were published."
+description = "Small Python tasks whose graders were attacked before they were published."
 authors = [{ name = "Hasancan Gültekin" }]
 keywords = ["python", "bug-fix", "coding-agents", "reward-hacking", "verifier"]
 '''

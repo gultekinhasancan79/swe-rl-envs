@@ -38,7 +38,8 @@ and run there in CI.
 
 ## Limits
 
-- No model has been measured on this task. "Easy" is the author's estimate.
+- The task is easy: `claude-haiku-5-5` solved it in 5 of 5 attempts (Claude Code 2.1.358,
+  Harbor 0.31.0, December 2026). No other model has been measured on it.
 - The reference solution and the hidden tests are public, here and on GitHub. The
   agent has no network during its turn, but a model may have seen them in training.
 - Code that contains a correct fix and uses it only while it is being graded would

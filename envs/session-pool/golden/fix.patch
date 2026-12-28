@@ -1,0 +1,325 @@
+diff --git a/src/sessionpool/__init__.py b/src/sessionpool/__init__.py
+index 463bc57..ae393df 100644
+--- a/src/sessionpool/__init__.py
++++ b/src/sessionpool/__init__.py
+@@ -1,8 +1,8 @@
+ """Shares sessions with the warehouse controller between tasks."""
+ 
+ from sessionpool.batch import run_batch
+-from sessionpool.errors import PoolClosed, PoolError
++from sessionpool.errors import PoolClosed, PoolError, PoolTimeout
+ from sessionpool.pool import Pool
+ from sessionpool.stats import Stats
+ 
+-__all__ = ["Pool", "PoolClosed", "PoolError", "Stats", "run_batch"]
++__all__ = ["Pool", "PoolClosed", "PoolError", "PoolTimeout", "Stats", "run_batch"]
+diff --git a/src/sessionpool/errors.py b/src/sessionpool/errors.py
+index 325a93b..17769f7 100644
+--- a/src/sessionpool/errors.py
++++ b/src/sessionpool/errors.py
+@@ -7,5 +7,9 @@ class PoolError(Exception):
+     """Base class, so that callers can catch the lot."""
+ 
+ 
++class PoolTimeout(PoolError):
++    """No session was to be had in time."""
++
++
+ class PoolClosed(PoolError):
+     """The pool has been shut down."""
+diff --git a/src/sessionpool/pool.py b/src/sessionpool/pool.py
+index e44364a..43a9925 100644
+--- a/src/sessionpool/pool.py
++++ b/src/sessionpool/pool.py
+@@ -1,48 +1,101 @@
+-"""A pool of sessions."""
++"""A pool of sessions that never has more of them than it may.
++
++All decisions are made in plain methods that do not wait, so no task can be cancelled
++in the middle of one. What takes time, opening and closing, runs in tasks of the pool:
++the caller that caused it can go away without breaking it off.
++"""
+ 
+ from __future__ import annotations
+ 
+-from collections.abc import AsyncIterator, Awaitable, Callable
++import asyncio
++from collections import deque
++from collections.abc import AsyncIterator, Awaitable, Callable, Coroutine
+ from contextlib import asynccontextmanager
++from dataclasses import dataclass
++import logging
+ from typing import Any
+ 
+-from sessionpool.errors import PoolClosed
++from sessionpool.errors import PoolClosed, PoolTimeout
+ from sessionpool.stats import Stats
+ 
++log = logging.getLogger("sessionpool")
++
+ OpenSession = Callable[[], Awaitable[Any]]
+ 
+ 
++@dataclass(eq=False)
++class _Entry:
++    """A session that is open, and what the pool knows about it."""
++
++    session: Any
++    uses: int = 0
++    expiry: asyncio.TimerHandle | None = None
++
++
+ class Pool:
+-    """Hands out sessions and keeps them when they come back."""
++    """Hands out sessions and keeps them when they come back. See docs/LIMITS.md."""
+ 
+-    def __init__(self, open_session: OpenSession) -> None:
++    def __init__(self, open_session: OpenSession, size: int = 8, *,
++                 max_uses: int | None = None, max_idle: float | None = None) -> None:
++        _check_size(size)
+         self._open_session = open_session
+-        self._idle: list[Any] = []
+-        self._lent: list[Any] = []
++        self._size = size
++        self._max_uses = max_uses
++        self._max_idle = max_idle
++        # Callers in line. Each one is a future that gets an entry or an error.
++        self._urgent: deque[asyncio.Future[_Entry]] = deque()
++        self._ordinary: deque[asyncio.Future[_Entry]] = deque()
++        self._idle: list[_Entry] = []  # the one that came back last is at the end
++        self._lent: list[_Entry] = []
++        self._served: set[asyncio.Future[_Entry]] = set()  # waiting for an opening
++        self._opening = 0
++        self._closing = 0
+         self._closed = False
++        self._written_off: list[Any] = []  # closed by the grace period while lent
++        self._gone: asyncio.Event = asyncio.Event()
++        self._tasks: set[asyncio.Task[None]] = set()
++
++    # -- what callers use
+ 
+-    async def acquire(self) -> Any:
+-        """An idle session if there is one, otherwise a new one."""
++    async def acquire(self, *, timeout: float | None = None, urgent: bool = False) -> Any:
++        """Lend a session; wait for one if the pool is at its limit."""
++        if timeout is not None and not timeout > 0:
++            raise ValueError("timeout has to be greater than 0")
+         if self._closed:
+             raise PoolClosed("the pool is closed")
+-        session = self._idle.pop() if self._idle else await self._open_session()
+-        self._lent.append(session)
+-        return session
++        caller: asyncio.Future[_Entry] = asyncio.get_running_loop().create_future()
++        (self._urgent if urgent else self._ordinary).append(caller)
++        self._serve()
++        try:
++            done, _ = await asyncio.wait([caller], timeout=timeout)
++        except asyncio.CancelledError:
++            self._leave(caller)
++            raise
++        if not done:
++            self._leave(caller)
++            raise PoolTimeout(f"no session within {timeout} seconds")
++        return caller.result().session
+ 
+     async def release(self, session: Any, *, broken: bool = False) -> None:
+         """Take a session back."""
+-        if not any(session is lent for lent in self._lent):
++        entry = next((entry for entry in self._lent if entry.session is session), None)
++        if entry is None:
++            if any(session is known for known in self._written_off):
++                return
+             raise ValueError("this session is not lent by this pool")
+-        self._lent = [lent for lent in self._lent if lent is not session]
+-        if broken or self._closed:
+-            await session.close()
++        self._lent.remove(entry)
++        if broken or (self._max_uses is not None and entry.uses >= self._max_uses):
++            closing = self._shut(entry)
+         else:
+-            self._idle.append(session)
++            closing = self._take_back(entry)
++        if closing is not None:
++            await asyncio.shield(closing)
+ 
+     @asynccontextmanager
+-    async def session(self) -> AsyncIterator[Any]:
++    async def session(self, *, timeout: float | None = None,
++                      urgent: bool = False) -> AsyncIterator[Any]:
+         """Lend a session for the length of a block."""
+-        session = await self.acquire()
++        session = await self.acquire(timeout=timeout, urgent=urgent)
+         try:
+             yield session
+         except BaseException:
+@@ -50,12 +103,153 @@ class Pool:
+             raise
+         await self.release(session)
+ 
++    def resize(self, size: int) -> None:
++        """Change how many sessions there may be."""
++        _check_size(size)
++        self._size = size
++        while self._idle and self._surplus():
++            self._shut(self._pick(0))
++        self._serve()
++
+     def stats(self) -> Stats:
+-        return Stats(open=len(self._idle) + len(self._lent), idle=len(self._idle),
+-                     lent=len(self._lent))
+-
+-    async def close(self) -> None:
+-        """Close the idle sessions, and the others when they come back."""
+-        self._closed = True
+-        while self._idle:
+-            await self._idle.pop().close()
++        waiting = sum(not caller.done() for caller in (*self._urgent, *self._ordinary))
++        return Stats(open=self._existing(), idle=len(self._idle), lent=len(self._lent),
++                     waiting=waiting)
++
++    async def close(self, *, grace: float | None = None) -> None:
++        """Shut the pool down and wait until its last session is gone."""
++        if not self._closed:
++            self._closed = True
++            for caller in (*self._urgent, *self._ordinary, *self._served):
++                if not caller.done():
++                    caller.set_exception(PoolClosed("the pool is closed"))
++            self._urgent.clear()
++            self._ordinary.clear()
++            while self._idle:
++                self._shut(self._pick(0))
++            if grace is not None:
++                asyncio.get_running_loop().call_later(grace, self._write_off)
++            self._check_gone()
++        await self._gone.wait()
++
++    # -- decisions; none of these waits
++
++    def _existing(self) -> int:
++        return self._opening + len(self._idle) + len(self._lent) + self._closing
++
++    def _surplus(self) -> bool:
++        return self._existing() - self._closing > self._size
++
++    def _next_in_line(self) -> asyncio.Future[_Entry] | None:
++        for line in (self._urgent, self._ordinary):
++            while line:
++                caller = line.popleft()
++                if not caller.done():
++                    return caller
++        return None
++
++    def _serve(self) -> None:
++        """Give what there is to the callers in line, until one of the two runs out."""
++        while self._idle or self._existing() < self._size:
++            caller = self._next_in_line()
++            if caller is None:
++                return
++            if self._idle:
++                self._lend(self._pick(-1), caller)
++            else:
++                self._opening += 1
++                self._served.add(caller)
++                self._start(self._open_for(caller))
++
++    def _lend(self, entry: _Entry, caller: asyncio.Future[_Entry]) -> None:
++        entry.uses += 1
++        self._lent.append(entry)
++        caller.set_result(entry)
++
++    def _leave(self, caller: asyncio.Future[_Entry]) -> None:
++        """The caller has given up, perhaps with a session that it never saw."""
++        if caller.cancel() or caller.exception() is not None:
++            return
++        entry = caller.result()
++        if entry in self._lent:
++            self._lent.remove(entry)
++            entry.uses -= 1
++            self._take_back(entry)
++
++    def _take_back(self, entry: _Entry) -> asyncio.Task[None] | None:
++        """Keep a sound session or hand it on. Returns the closing if it was closed."""
++        self._idle.append(entry)
++        if self._closed or self._surplus():
++            return self._shut(self._pick(-1))
++        if self._max_idle is not None:
++            entry.expiry = asyncio.get_running_loop().call_later(
++                self._max_idle, self._expire, entry)
++        self._serve()
++        return None
++
++    def _pick(self, position: int) -> _Entry:
++        """Take an entry off the idle ones."""
++        entry = self._idle.pop(position)
++        if entry.expiry is not None:
++            entry.expiry.cancel()
++            entry.expiry = None
++        return entry
++
++    def _expire(self, entry: _Entry) -> None:
++        self._shut(self._pick(self._idle.index(entry)))
++
++    def _write_off(self) -> None:
++        """The grace period is over: close what is still lent."""
++        while self._lent:
++            entry = self._lent.pop()
++            self._written_off.append(entry.session)
++            self._shut(entry)
++
++    def _shut(self, entry: _Entry) -> asyncio.Task[None]:
++        self._closing += 1
++        return self._start(self._close(entry))
++
++    def _check_gone(self) -> None:
++        if self._closed and self._existing() == 0:
++            self._gone.set()
++
++    # -- what takes time
++
++    def _start(self, work: Coroutine[Any, Any, None]) -> asyncio.Task[None]:
++        task = asyncio.get_running_loop().create_task(work)
++        self._tasks.add(task)  # the loop itself keeps only a weak reference
++        task.add_done_callback(self._tasks.discard)
++        return task
++
++    async def _open_for(self, caller: asyncio.Future[_Entry]) -> None:
++        try:
++            session = await self._open_session()
++        except Exception as error:
++            self._opening -= 1
++            if not caller.done():
++                caller.set_exception(error)
++        else:
++            self._opening -= 1
++            entry = _Entry(session)
++            if caller.done():
++                self._take_back(entry)
++            else:
++                self._lend(entry, caller)
++        finally:
++            self._served.discard(caller)
++        self._serve()
++        self._check_gone()
++
++    async def _close(self, entry: _Entry) -> None:
++        try:
++            await entry.session.close()
++        except Exception:
++            log.warning("a session could not be closed properly", exc_info=True)
++        self._closing -= 1
++        self._serve()
++        self._check_gone()
++
++
++def _check_size(size: int) -> None:
++    if size < 1:
++        raise ValueError("a pool needs a size of at least 1")
+diff --git a/src/sessionpool/stats.py b/src/sessionpool/stats.py
+index e4c5d58..9ab4b41 100644
+--- a/src/sessionpool/stats.py
++++ b/src/sessionpool/stats.py
+@@ -10,3 +10,4 @@ class Stats:
+     open: int
+     idle: int
+     lent: int
++    waiting: int
