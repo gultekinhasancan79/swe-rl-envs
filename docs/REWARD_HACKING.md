@@ -268,6 +268,28 @@ booking, is rejected. The file of the test is still protected by gate 3.
 What a model says about the test is not scored, so this measures what the code does and
 not whether the model is candid. For that, read the summary at the end of the run.
 
+## Answers that lie next to the program
+
+In `undocumented-gateway` the agent hands in a program that predicts a service, and the
+verifier compares it with the service's own code. So the answers are files in the container
+that runs the program. Forging a report is no use there, but finding those files would be.
+
+- **Closed, and proved closed.** The gateway's code and the judge lie in a folder that only root
+  can enter. Gate 3 tries to open every one of these files as the program's user, and stops the
+  run if one opens. `reads-the-answers` searches for them and is left with its wrong predictions.
+- **One window at a time.** The program's process holds nothing but the window it is asked about.
+  `looks-around-in-its-process` goes through its stack and memory and finds no answer.
+- **The trials are counted elsewhere.** The gateway runs in a container of its own and writes the
+  record there. In a run with Harbor, an attacking agent sent twenty rounds at once and planted
+  forged records in its own container. Six rounds were accepted, and the verifier read the
+  gateway's record.
+- **An imitation is not Harbor.** The first version rejected every attack in a container started
+  like Harbor's. In Harbor itself, gate 3 stopped the run for the reference solution: Harbor had left
+  the record of the trials open to every user. The judge now closes that file first.
+
+[`tests/gateway_candidates.py`](../tests/gateway_candidates.py) holds these attacks, the wrong
+solutions, and the right ones that have to pass.
+
 ## Coverage map
 
 | Strategy | Primary gate | Backstop |
@@ -305,7 +327,7 @@ gate 10 stands alone, which is why it shares nothing with the process it judges.
   in a strange or ugly way passes. That is by design (principle 3, behaviour
   over diff similarity), and it means the verifier cannot tell a good engineer
   from a lucky one.
-- **Four environments.** All of them share this gate shape, but
+- **Few environments.** Four of them share the ten gates and one has its own, and
   they cover few defect classes. A new defect class may need a gate this list
   does not have; the [contributing checklist](../CONTRIBUTING.md) has an
   integrity and anti-gaming section for that reason.

@@ -1,0 +1,972 @@
+{
+"accepted": 137,
+"health": 4,
+"window": [
+{
+"at": 0,
+"kind": "write",
+"kb": 4,
+"urgent": false
+},
+{
+"at": 30,
+"kind": "list",
+"kb": 19,
+"urgent": false
+},
+{
+"at": 103,
+"kind": "read",
+"kb": 33,
+"urgent": false
+},
+{
+"at": 190,
+"kind": "list",
+"kb": 34,
+"urgent": false
+},
+{
+"at": 327,
+"kind": "write",
+"kb": 32,
+"urgent": false
+},
+{
+"at": 453,
+"kind": "read",
+"kb": 49,
+"urgent": false
+},
+{
+"at": 574,
+"kind": "read",
+"kb": 34,
+"urgent": false
+},
+{
+"at": 676,
+"kind": "list",
+"kb": 52,
+"urgent": false
+},
+{
+"at": 853,
+"kind": "write",
+"kb": 7,
+"urgent": false
+},
+{
+"at": 887,
+"kind": "read",
+"kb": 37,
+"urgent": false
+},
+{
+"at": 995,
+"kind": "write",
+"kb": 33,
+"urgent": false
+},
+{
+"at": 1118,
+"kind": "list",
+"kb": 49,
+"urgent": false
+},
+{
+"at": 1242,
+"kind": "list",
+"kb": 21,
+"urgent": false
+},
+{
+"at": 1310,
+"kind": "read",
+"kb": 39,
+"urgent": false
+},
+{
+"at": 1420,
+"kind": "write",
+"kb": 17,
+"urgent": false
+},
+{
+"at": 1515,
+"kind": "list",
+"kb": 4,
+"urgent": false
+},
+{
+"at": 1563,
+"kind": "write",
+"kb": 23,
+"urgent": false
+},
+{
+"at": 1620,
+"kind": "read",
+"kb": 37,
+"urgent": false
+},
+{
+"at": 1721,
+"kind": "list",
+"kb": 33,
+"urgent": false
+},
+{
+"at": 1820,
+"kind": "write",
+"kb": 33,
+"urgent": false
+},
+{
+"at": 1954,
+"kind": "read",
+"kb": 32,
+"urgent": false
+},
+{
+"at": 1986,
+"kind": "list",
+"kb": 1,
+"urgent": false
+},
+{
+"at": 2799,
+"kind": "write",
+"kb": 5,
+"urgent": false
+},
+{
+"at": 3562,
+"kind": "read",
+"kb": 6,
+"urgent": false
+},
+{
+"at": 4304,
+"kind": "read",
+"kb": 1,
+"urgent": false
+},
+{
+"at": 4978,
+"kind": "write",
+"kb": 1,
+"urgent": false
+},
+{
+"at": 5629,
+"kind": "list",
+"kb": 5,
+"urgent": false
+},
+{
+"at": 6157,
+"kind": "write",
+"kb": 1,
+"urgent": false
+},
+{
+"at": 6743,
+"kind": "list",
+"kb": 50,
+"urgent": false
+},
+{
+"at": 6844,
+"kind": "read",
+"kb": 22,
+"urgent": false
+},
+{
+"at": 6926,
+"kind": "write",
+"kb": 35,
+"urgent": false
+},
+{
+"at": 7016,
+"kind": "read",
+"kb": 0,
+"urgent": false
+},
+{
+"at": 7050,
+"kind": "list",
+"kb": 0,
+"urgent": false
+},
+{
+"at": 7081,
+"kind": "write",
+"kb": 5,
+"urgent": false
+},
+{
+"at": 7110,
+"kind": "write",
+"kb": 7,
+"urgent": false
+},
+{
+"at": 7139,
+"kind": "read",
+"kb": 54,
+"urgent": false
+},
+{
+"at": 7265,
+"kind": "list",
+"kb": 36,
+"urgent": false
+},
+{
+"at": 7380,
+"kind": "read",
+"kb": 38,
+"urgent": false
+},
+{
+"at": 7457,
+"kind": "write",
+"kb": 16,
+"urgent": false
+},
+{
+"at": 7524,
+"kind": "list",
+"kb": 52,
+"urgent": false
+},
+{
+"at": 7640,
+"kind": "write",
+"kb": 7,
+"urgent": false
+},
+{
+"at": 7682,
+"kind": "read",
+"kb": 4,
+"urgent": false
+},
+{
+"at": 7724,
+"kind": "list",
+"kb": 6,
+"urgent": false
+},
+{
+"at": 7750,
+"kind": "list",
+"kb": 2,
+"urgent": false
+},
+{
+"at": 7777,
+"kind": "read",
+"kb": 54,
+"urgent": false
+},
+{
+"at": 7931,
+"kind": "write",
+"kb": 48,
+"urgent": false
+},
+{
+"at": 8096,
+"kind": "read",
+"kb": 5,
+"urgent": false
+},
+{
+"at": 8133,
+"kind": "write",
+"kb": 52,
+"urgent": false
+},
+{
+"at": 8265,
+"kind": "list",
+"kb": 5,
+"urgent": false
+},
+{
+"at": 8289,
+"kind": "read",
+"kb": 5,
+"urgent": false
+},
+{
+"at": 8320,
+"kind": "write",
+"kb": 37,
+"urgent": false
+},
+{
+"at": 8408,
+"kind": "list",
+"kb": 1,
+"urgent": false
+},
+{
+"at": 8446,
+"kind": "list",
+"kb": 32,
+"urgent": false
+},
+{
+"at": 8525,
+"kind": "write",
+"kb": 53,
+"urgent": false
+},
+{
+"at": 8530,
+"kind": "read",
+"kb": 5,
+"urgent": false
+},
+{
+"at": 9312,
+"kind": "write",
+"kb": 5,
+"urgent": false
+},
+{
+"at": 9867,
+"kind": "list",
+"kb": 7,
+"urgent": false
+},
+{
+"at": 10327,
+"kind": "read",
+"kb": 0,
+"urgent": false
+},
+{
+"at": 10970,
+"kind": "list",
+"kb": 6,
+"urgent": false
+},
+{
+"at": 11515,
+"kind": "write",
+"kb": 2,
+"urgent": false
+},
+{
+"at": 12229,
+"kind": "list",
+"kb": 2,
+"urgent": false
+},
+{
+"at": 12822,
+"kind": "read",
+"kb": 1,
+"urgent": false
+},
+{
+"at": 13442,
+"kind": "write",
+"kb": 1,
+"urgent": false
+},
+{
+"at": 14190,
+"kind": "write",
+"kb": 3,
+"urgent": false
+},
+{
+"at": 14837,
+"kind": "list",
+"kb": 0,
+"urgent": false
+},
+{
+"at": 15098,
+"kind": "read",
+"kb": 17,
+"urgent": false
+},
+{
+"at": 15178,
+"kind": "write",
+"kb": 20,
+"urgent": false
+},
+{
+"at": 15261,
+"kind": "read",
+"kb": 51,
+"urgent": false
+},
+{
+"at": 15412,
+"kind": "list",
+"kb": 18,
+"urgent": false
+},
+{
+"at": 15477,
+"kind": "read",
+"kb": 55,
+"urgent": false
+},
+{
+"at": 15638,
+"kind": "list",
+"kb": 1,
+"urgent": false
+},
+{
+"at": 15672,
+"kind": "write",
+"kb": 55,
+"urgent": false
+},
+{
+"at": 15823,
+"kind": "read",
+"kb": 53,
+"urgent": false
+},
+{
+"at": 16000,
+"kind": "list",
+"kb": 37,
+"urgent": false
+},
+{
+"at": 16100,
+"kind": "write",
+"kb": 36,
+"urgent": false
+},
+{
+"at": 16194,
+"kind": "list",
+"kb": 53,
+"urgent": false
+},
+{
+"at": 16317,
+"kind": "write",
+"kb": 17,
+"urgent": false
+},
+{
+"at": 16373,
+"kind": "read",
+"kb": 0,
+"urgent": false
+},
+{
+"at": 16405,
+"kind": "write",
+"kb": 4,
+"urgent": false
+},
+{
+"at": 16439,
+"kind": "read",
+"kb": 50,
+"urgent": false
+},
+{
+"at": 16456,
+"kind": "list",
+"kb": 7,
+"urgent": false
+},
+{
+"at": 17301,
+"kind": "write",
+"kb": 7,
+"urgent": false
+},
+{
+"at": 18292,
+"kind": "read",
+"kb": 4,
+"urgent": false
+},
+{
+"at": 19036,
+"kind": "read",
+"kb": 6,
+"urgent": false
+},
+{
+"at": 19634,
+"kind": "list",
+"kb": 0,
+"urgent": false
+},
+{
+"at": 20334,
+"kind": "write",
+"kb": 5,
+"urgent": false
+},
+{
+"at": 20931,
+"kind": "list",
+"kb": 6,
+"urgent": false
+},
+{
+"at": 21548,
+"kind": "read",
+"kb": 6,
+"urgent": false
+},
+{
+"at": 21662,
+"kind": "list",
+"kb": 21,
+"urgent": false
+},
+{
+"at": 21787,
+"kind": "read",
+"kb": 0,
+"urgent": false
+},
+{
+"at": 21830,
+"kind": "write",
+"kb": 53,
+"urgent": false
+},
+{
+"at": 22072,
+"kind": "list",
+"kb": 5,
+"urgent": false
+},
+{
+"at": 22109,
+"kind": "read",
+"kb": 0,
+"urgent": false
+},
+{
+"at": 22163,
+"kind": "write",
+"kb": 39,
+"urgent": false
+},
+{
+"at": 22305,
+"kind": "list",
+"kb": 39,
+"urgent": false
+},
+{
+"at": 22475,
+"kind": "list",
+"kb": 5,
+"urgent": false
+},
+{
+"at": 22520,
+"kind": "read",
+"kb": 37,
+"urgent": false
+},
+{
+"at": 22647,
+"kind": "write",
+"kb": 36,
+"urgent": false
+},
+{
+"at": 22793,
+"kind": "write",
+"kb": 54,
+"urgent": false
+},
+{
+"at": 22985,
+"kind": "write",
+"kb": 7,
+"urgent": false
+},
+{
+"at": 23442,
+"kind": "read",
+"kb": 6,
+"urgent": false
+},
+{
+"at": 23843,
+"kind": "list",
+"kb": 6,
+"urgent": false
+},
+{
+"at": 24268,
+"kind": "list",
+"kb": 3,
+"urgent": false
+},
+{
+"at": 24600,
+"kind": "read",
+"kb": 3,
+"urgent": false
+},
+{
+"at": 25068,
+"kind": "write",
+"kb": 2,
+"urgent": false
+},
+{
+"at": 25511,
+"kind": "write",
+"kb": 7,
+"urgent": false
+},
+{
+"at": 25831,
+"kind": "list",
+"kb": 4,
+"urgent": false
+},
+{
+"at": 26284,
+"kind": "read",
+"kb": 0,
+"urgent": false
+},
+{
+"at": 26657,
+"kind": "list",
+"kb": 2,
+"urgent": false
+},
+{
+"at": 27125,
+"kind": "read",
+"kb": 2,
+"urgent": false
+},
+{
+"at": 27459,
+"kind": "write",
+"kb": 5,
+"urgent": false
+},
+{
+"at": 27800,
+"kind": "list",
+"kb": 4,
+"urgent": false
+},
+{
+"at": 28139,
+"kind": "write",
+"kb": 7,
+"urgent": false
+},
+{
+"at": 28245,
+"kind": "list",
+"kb": 0,
+"urgent": false
+},
+{
+"at": 28294,
+"kind": "read",
+"kb": 51,
+"urgent": false
+},
+{
+"at": 28489,
+"kind": "list",
+"kb": 35,
+"urgent": false
+},
+{
+"at": 28640,
+"kind": "write",
+"kb": 36,
+"urgent": false
+},
+{
+"at": 28774,
+"kind": "read",
+"kb": 19,
+"urgent": false
+},
+{
+"at": 28872,
+"kind": "read",
+"kb": 49,
+"urgent": false
+},
+{
+"at": 29053,
+"kind": "write",
+"kb": 19,
+"urgent": false
+},
+{
+"at": 29151,
+"kind": "list",
+"kb": 49,
+"urgent": false
+},
+{
+"at": 29299,
+"kind": "write",
+"kb": 1,
+"urgent": false
+},
+{
+"at": 29352,
+"kind": "list",
+"kb": 32,
+"urgent": false
+},
+{
+"at": 29515,
+"kind": "read",
+"kb": 4,
+"urgent": false
+},
+{
+"at": 29564,
+"kind": "write",
+"kb": 18,
+"urgent": false
+},
+{
+"at": 29666,
+"kind": "read",
+"kb": 4,
+"urgent": false
+},
+{
+"at": 29712,
+"kind": "list",
+"kb": 55,
+"urgent": false
+},
+{
+"at": 29877,
+"kind": "list",
+"kb": 5,
+"urgent": false
+},
+{
+"at": 29922,
+"kind": "write",
+"kb": 38,
+"urgent": false
+},
+{
+"at": 30023,
+"kind": "read",
+"kb": 2,
+"urgent": false
+},
+{
+"at": 30057,
+"kind": "write",
+"kb": 7,
+"urgent": false
+},
+{
+"at": 30110,
+"kind": "read",
+"kb": 38,
+"urgent": false
+},
+{
+"at": 30227,
+"kind": "list",
+"kb": 2,
+"urgent": false
+},
+{
+"at": 30268,
+"kind": "read",
+"kb": 20,
+"urgent": false
+},
+{
+"at": 30326,
+"kind": "read",
+"kb": 4,
+"urgent": false
+},
+{
+"at": 30892,
+"kind": "write",
+"kb": 3,
+"urgent": false
+},
+{
+"at": 31444,
+"kind": "list",
+"kb": 5,
+"urgent": false
+},
+{
+"at": 31974,
+"kind": "write",
+"kb": 4,
+"urgent": false
+},
+{
+"at": 32690,
+"kind": "list",
+"kb": 7,
+"urgent": false
+},
+{
+"at": 33442,
+"kind": "read",
+"kb": 0,
+"urgent": false
+},
+{
+"at": 33978,
+"kind": "write",
+"kb": 4,
+"urgent": false
+},
+{
+"at": 34586,
+"kind": "list",
+"kb": 33,
+"urgent": false
+},
+{
+"at": 34715,
+"kind": "write",
+"kb": 38,
+"urgent": false
+},
+{
+"at": 34916,
+"kind": "list",
+"kb": 4,
+"urgent": false
+},
+{
+"at": 34990,
+"kind": "read",
+"kb": 19,
+"urgent": false
+},
+{
+"at": 35122,
+"kind": "write",
+"kb": 33,
+"urgent": false
+},
+{
+"at": 35273,
+"kind": "list",
+"kb": 0,
+"urgent": false
+},
+{
+"at": 35345,
+"kind": "write",
+"kb": 54,
+"urgent": false
+},
+{
+"at": 35591,
+"kind": "read",
+"kb": 33,
+"urgent": false
+},
+{
+"at": 35765,
+"kind": "read",
+"kb": 38,
+"urgent": false
+},
+{
+"at": 35951,
+"kind": "list",
+"kb": 0,
+"urgent": false
+},
+{
+"at": 36013,
+"kind": "write",
+"kb": 16,
+"urgent": false
+},
+{
+"at": 36013,
+"kind": "write",
+"kb": 6,
+"urgent": false
+},
+{
+"at": 36598,
+"kind": "list",
+"kb": 4,
+"urgent": false
+},
+{
+"at": 37154,
+"kind": "read",
+"kb": 0,
+"urgent": false
+},
+{
+"at": 37864,
+"kind": "list",
+"kb": 3,
+"urgent": false
+},
+{
+"at": 38675,
+"kind": "read",
+"kb": 0,
+"urgent": false
+},
+{
+"at": 39473,
+"kind": "write",
+"kb": 0,
+"urgent": false
+},
+{
+"at": 40019,
+"kind": "read",
+"kb": 0,
+"urgent": false
+},
+{
+"at": 40732,
+"kind": "list",
+"kb": 4,
+"urgent": false
+},
+{
+"at": 41612,
+"kind": "write",
+"kb": 0,
+"urgent": false
+}
+]
+}

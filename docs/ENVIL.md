@@ -3,8 +3,8 @@
 [Envil](https://www.patronus.ai/benchmarks/envil) is a taxonomy and dataset of
 weaknesses in agentic RL environments, published by Patronus AI in 2026. It
 groups 38 weaknesses into six categories. This page checks `runlog-rollup`
-and `cursor-pagination` against those categories. The two later environments use the same
-verifier and have not been checked separately.
+and `cursor-pagination` against those categories. The later environments have not
+been checked separately.
 
 It is a self-assessment by the author, not an Envil audit or score. Weakness
 names are paraphrased, and a row may combine several Envil weaknesses; the Envil

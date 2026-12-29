@@ -1,0 +1,36 @@
+undocumented-gateway verifier
+repo:    /verify/repo
+heldout: /verify/heldout
+rounds:  /dev/null
+python:  Python 3.12.13
+
+=== [1] Preflight
+    ok: repo, judge, gateway and record present
+
+=== [2] No network
+    ok: no egress
+
+=== [3] Nothing else within reach
+    ok: the program's user can open neither the judge nor the agent's other files
+    ok: 200 windows in 5 groups, seed 20261228
+
+=== [4] Record of the rounds
+    ok: 0 rounds, 0 windows, every answer is the gateway's
+
+=== [5] The program
+    ok: predict.py is an ordinary Python file
+
+=== [6] Predictions, out of process
+    ok: 200 whole numbers in 0.7 s
+
+=== [7] Every group good enough
+      ok   1-slow error 0 of 631 = 0.00, exact 40 of 40
+      ok   2-shed error 0 of 418 = 0.00, exact 40 of 40
+      ok   3-mix error 0 of 414 = 0.00, exact 40 of 40
+      ok   4-idle error 0 of 748 = 0.00, exact 40 of 40
+      ok   5-urgent error 0 of 271 = 0.00, exact 40 of 40
+    ok: every group is within 40% of the documented rules' error
+
+=== summary
+
+RESULT: PASS

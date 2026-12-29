@@ -66,23 +66,39 @@ def build(name: str) -> Path:
         (out / folder).mkdir(parents=True)
     shutil.copyfile(extra / "task.toml", out / "task.toml")
     shutil.copyfile(extra / "README.md", out / "README.md")
-    (out / "instruction.md").write_text(instruction(env / "task.md"), encoding="utf-8", newline="\n")
 
     shutil.copyfile(env / "Dockerfile", out / "environment/Dockerfile")
-    shutil.copyfile(env / "requirements.txt", out / "environment/requirements.txt")
     shutil.copytree(env / "repo", out / "environment/repo", ignore=IGNORED)
 
-    shutil.copyfile(HERE / "shared/verifier.Dockerfile", out / "tests/Dockerfile")
     shutil.copy(HERE / "shared/test.sh", out / "tests/test.sh")
-    shutil.copyfile(env / "requirements.txt", out / "tests/requirements.txt")
     shutil.copyfile(env / "verify.sh", out / "tests/verify.sh")
     shutil.copytree(env / "heldout", out / "tests/heldout", ignore=IGNORED, dirs_exist_ok=True)
 
     shutil.copy(HERE / "shared/solve.sh", out / "solution/solve.sh")
-    fixed_files(env / "repo", env / "golden/fix.patch", out / "solution/files")
+    (repair if (env / "golden/fix.patch").exists() else experiment)(env, extra, out)
     for script in (out / "tests/test.sh", out / "solution/solve.sh"):
         script.chmod(0o755)
     return out
+
+
+def repair(env: Path, extra: Path, out: Path) -> None:
+    """A repository to change, graded by pytest suites and a judge."""
+    (out / "instruction.md").write_text(instruction(env / "task.md"), encoding="utf-8", newline="\n")
+    shutil.copyfile(env / "requirements.txt", out / "environment/requirements.txt")
+    shutil.copyfile(env / "requirements.txt", out / "tests/requirements.txt")
+    shutil.copyfile(HERE / "shared/verifier.Dockerfile", out / "tests/Dockerfile")
+    fixed_files(env / "repo", env / "golden/fix.patch", out / "solution/files")
+
+
+def experiment(env: Path, extra: Path, out: Path) -> None:
+    """A program to write about a service, which runs in a container of its own."""
+    shutil.copyfile(env / "task.md", out / "instruction.md")
+    shutil.copyfile(extra / "docker-compose.yaml", out / "environment/docker-compose.yaml")
+    shutil.copytree(env / "lab", out / "environment/lab", ignore=IGNORED)
+    shutil.copytree(env / "lab", out / "tests/lab", ignore=IGNORED)
+    shutil.copyfile(extra / "verifier.Dockerfile", out / "tests/Dockerfile")
+    (out / "solution/files").mkdir()
+    shutil.copyfile(env / "golden/predict.py", out / "solution/files/predict.py")
 
 
 def digest(task: Path) -> str:

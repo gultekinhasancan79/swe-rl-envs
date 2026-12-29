@@ -52,6 +52,20 @@ jobs:
           python3 tests/adversarial_candidates.py \
             --environment "${{ matrix.environment }}" --image "${{ matrix.environment }}:ci"
 
+  gateway:
+    name: Verify undocumented-gateway
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Build pinned task image
+        run: docker build -t undocumented-gateway:ci envs/undocumented-gateway
+
+      - name: Check that right programs pass, and wrong and hostile ones do not
+        run: python3 tests/gateway_candidates.py --image undocumented-gateway:ci
+
   walkthrough:
     name: Reviewer walkthrough
     runs-on: ubuntu-latest
@@ -94,6 +108,8 @@ jobs:
             docker build --quiet --tag "$task:harbor" "harbor/dist/$task/tests"
             python3 tests/adversarial_candidates.py --harbor --environment "$task" --image "$task:harbor"
           done
+          docker build --quiet --tag undocumented-gateway:harbor harbor/dist/undocumented-gateway/tests
+          python3 tests/gateway_candidates.py --harbor --image undocumented-gateway:harbor
 
       - name: Score the reference fix and an idle agent with Harbor
         run: |

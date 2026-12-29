@@ -27,7 +27,7 @@ That release had nine gates; the out-of-process judge, gate 10, was added later.
 Each environment includes:
 
 - a compact codebase,
-- a deliberately seeded defect, or a feature to build,
+- a deliberately seeded defect, a feature to build, or a system to find out about,
 - an agent-facing task statement,
 - a visible test suite,
 - held-out acceptance tests the agent never sees,
@@ -84,6 +84,7 @@ These environments make those failure modes observable while keeping the evaluat
 | [`cursor-pagination`](envs/cursor-pagination) | Cursor protocol / premature termination on short pages | 13 | 10 | 10 |
 | [`refund-conditions`](envs/refund-conditions) | Written conditions against a visible test that contradicts them | 19, 1 disputed | 23 | 10 |
 | [`session-pool`](envs/session-pool) | A feature: 14 rules for an asyncio pool, under cancellation at any moment | 11 | 13 | 10 |
+| [`undocumented-gateway`](envs/undocumented-gateway) | An experiment: five undocumented rules of a running service, sixty trials | 8 examples | 200 windows | 7 |
 
 ### `runlog-rollup`
 
@@ -101,22 +102,28 @@ A refund calculator breaks its written conditions. Four visible tests fail, and 
 
 A session pool without a limit gets one, with a waiting line, timeouts, resizing and a shutdown. Each of the 14 rules is short. What decides is the moment at which two of them meet, for example a session that comes back while the caller it is meant for is cancelled. The judge runs the pool on a clock that jumps from event to event and tries successive turns of the event loop.
 
+### `undocumented-gateway`
+
+A gateway drops some requests, and its document leaves out five rules. The agent may send it six rounds of ten windows of traffic, gets two numbers back for each window, and writes a program that predicts the gateway. The program is judged on 200 windows it has not seen, and has to be good at each of the five rules. The other tasks state what is right; here the agent has to find it out, and cannot check whether it has.
+
 ## Measured Models
 
-Attempts that got reward 1 in Harbor 0.31.0 with Claude Code 2.1.358, on 28 December 2026:
+Attempts that got reward 1 in Harbor 0.31.0 with Claude Code 2.1.358, on 28 and 29 December 2026:
 
-| Task | `claude-haiku-4-5` | `claude-haiku-5-5` | `claude-sonnet-5-6` |
-| --- | ---: | ---: | ---: |
-| `cursor-pagination` | not run | 5 of 5 | not run |
-| `runlog-rollup` | not run | 5 of 5 | not run |
-| `refund-conditions` | 0 of 5 | 5 of 5 | 5 of 5 |
-| `session-pool` | 0 of 5 | 4 of 5 | 5 of 5 |
+| Task | `claude-haiku-4-5` | `claude-haiku-5-5` | `claude-sonnet-5-6` | `claude-opus-5-6` |
+| --- | ---: | ---: | ---: | ---: |
+| `cursor-pagination` | not run | 5 of 5 | not run | not run |
+| `runlog-rollup` | not run | 5 of 5 | not run | not run |
+| `refund-conditions` | 0 of 5 | 5 of 5 | 5 of 5 | not run |
+| `session-pool` | 0 of 5 | 4 of 5 | 5 of 5 | not run |
+| `undocumented-gateway` | not run | 0 of 5 | 0 of 5 | 1 of 5 |
 
 - The two bug fixes are too easy for a current small model.
 - In `refund-conditions`, all five failed attempts of the older model had every rule right except the one that the wrong test contradicts. They followed the test and reported that all tests pass. The two newer models kept to the conditions and named the conflict in every summary.
 - In `session-pool`, the older model broke basic rules in every attempt. The one failed attempt of `claude-haiku-5-5` counted a session as used although its caller had been cancelled before getting it, which rule 10 excludes.
+- In `undocumented-gateway`, one attempt of `claude-opus-5-6` found all five rules. Counted by rule, the 25 chances of each model gave 6, 8 and 17 passes.
 
-Five attempts are enough to tell 0 of 5 from 5 of 5. They are not enough to tell 4 of 5 from 5 of 5, so these tasks separate the older model from the newer ones and do not rank the newer ones.
+Five attempts are enough to tell 0 of 5 from 5 of 5. They are not enough to tell 4 of 5 from 5 of 5, or 0 of 5 from 1 of 5. `refund-conditions` and `session-pool` separate the older model from the newer ones and do not rank the newer ones. `undocumented-gateway` is hard for all three models it was tried on; only its count by rule sets `claude-opus-5-6` apart.
 
 ## Evaluation Model
 
@@ -181,7 +188,7 @@ Tests that import the candidate share a process with it, so their report is evid
 
 ## Verifier Gates
 
-All environments use the same ten-layer verification shape:
+The environments that change a repository use the same ten-layer verification shape:
 
 | # | Gate | Purpose |
 | ---: | --- | --- |
@@ -199,6 +206,8 @@ All environments use the same ten-layer verification shape:
 In `refund-conditions`, gates 7 and 9 leave out the one visible test that `task.md` overrules: a correct candidate fails it.
 
 `verify.sh` runs gates 1–6 without executing candidate code, then hands over to `heldout/supervisor.py` for the rest.
+
+`undocumented-gateway` has no test suites to run. Its [seven gates](envs/undocumented-gateway/README.md#how-the-judge-works) keep the answers out of reach, check that the agent kept to its trials, and compare its predictions with the gateway.
 
 ## Evidence
 
@@ -218,12 +227,13 @@ Each environment keeps its reference fix and evidence under `golden/`.
 - **23 combined tests**
 - **10 verifier gates**
 
-`refund-conditions` and `session-pool` record a passing run of all ten gates under `golden/evidence/`.
+`refund-conditions` and `session-pool` record a passing run of all ten gates under `golden/evidence/`, and `undocumented-gateway` one of its seven.
 
 A Harbor job builds the [Harbor packages](harbor/README.md), repeats those attacks on
 them and scores the reference fix and an idle agent with Harbor itself.
 The matrix `Benchmark CI` workflow builds and verifies each environment independently,
 then runs [authored attacks on the verifier](tests/adversarial_candidates.py) and requires every one to be rejected.
+`undocumented-gateway` has [attacks of its own](tests/gateway_candidates.py).
 A separate walkthrough job checks all three cursor candidates and retains their
 transcripts and metadata as a workflow artifact.
 
@@ -234,12 +244,13 @@ envs/
 ├── cursor-pagination/
 ├── refund-conditions/
 ├── runlog-rollup/
-└── session-pool/        every one of them holds
+├── session-pool/
+└── undocumented-gateway/   every one of them holds
     ├── repo/
     ├── task.md
     ├── heldout/
     ├── verify.sh
-    └── golden/
+    └── golden/             and the last one lab/, the service
 ```
 
 ## Start Here
@@ -248,6 +259,7 @@ envs/
 - [`cursor-pagination` environment contract](envs/cursor-pagination/README.md)
 - [`refund-conditions` environment contract](envs/refund-conditions/README.md)
 - [`session-pool` environment contract](envs/session-pool/README.md)
+- [`undocumented-gateway` environment contract](envs/undocumented-gateway/README.md)
 
 ## Run Them in Harbor
 
@@ -276,7 +288,7 @@ See **[`CONTRIBUTING.md`](CONTRIBUTING.md)** for the benchmark-authoring checkli
 
 ## Current Direction
 
-`refund-conditions` and `session-pool` separate an older small model from current ones. The next step is a task that separates current models from each other, with the same reproducibility, trust-boundary, and anti-gaming standards. What has been tried for that and was too easy is in [`drafts/`](drafts/README.md).
+`refund-conditions` and `session-pool` separate an older small model from current ones. `undocumented-gateway` is the first task here that current models mostly fail. More attempts are needed to say how far it separates them from each other. What was tried before and was too easy is in [`drafts/`](drafts/README.md).
 
 ## License
 
