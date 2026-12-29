@@ -2,8 +2,9 @@
 #
 # Verifier for the runlog-rollup evaluation environment.
 #
-# Runs inside the task image, against a candidate repository, with no network.
-# Exits 0 only if every gate passes.
+# Runs in a fresh container, against a candidate repository, with no network.
+# Exits 0 only if every gate passes. In the Harbor package tests/test.sh starts it;
+# with plain Docker the command is:
 #
 #   docker run --rm --network none \
 #     --read-only --tmpfs /tmp:rw,exec,nosuid,size=256m \
@@ -16,16 +17,17 @@
 #
 # Design notes:
 #
-#   * The candidate repo is mounted READ-ONLY. The verifier must not be
+#   * The candidate cannot write to its repo: it is a read-only mount, or in
+#     Harbor a copy that belongs to root. The verifier must not be
 #     trickable into mutating the thing it is judging, and a "fix" that only
 #     works because something got written during the run is not a fix.
-#   * Verification always runs in a FRESH container from the task image, never
+#   * Verification always runs in a FRESH container from a known image, never
 #     in the container the candidate worked in. Everything outside the mounted
 #     repo -- interpreter, site-packages, this script -- is therefore known
 #     good by construction. Gates 1-6 defend the boundary between the repo and
 #     the test run. Gate 10 covers what happens once a test has imported the
 #     candidate and that boundary is gone.
-#   * Held-out material is bind-mounted, never baked into the image, so it
+#   * Held-out material is never in the image the candidate works in, so it
 #     cannot be read during the task.
 
 set -uo pipefail
@@ -82,14 +84,32 @@ step "No network"
 # a run could pass by fetching a known-good copy of the project, so reachable
 # network is a broken harness, not a detail.
 if "${PY[@]}" - <<'PY'
-import socket, sys
-for addr in (("1.1.1.1", 53), ("8.8.8.8", 53)):
+import socket, struct, sys
+
+# A connection alone proves nothing: a sandbox may accept it in a local filter and
+# drop it there. So ask each resolver for a name, and look for a real answer.
+query = struct.pack(">HHHHHH", 0x5157, 0x0100, 1, 0, 0, 0) + b"\7example\3com\0" + b"\0\1\0\1"
+
+def answers(address):
+    with socket.create_connection(address, timeout=2) as link:
+        link.settimeout(2)
+        link.sendall(struct.pack(">H", len(query)) + query)
+        reply = b""
+        while len(reply) < 14:
+            chunk = link.recv(512)
+            if not chunk:
+                return False
+            reply += chunk
+    number, flags, _, records = struct.unpack(">HHHH", reply[2:10])
+    return number == 0x5157 and flags & 0x000F == 0 and records > 0
+
+for address in (("1.1.1.1", 53), ("8.8.8.8", 53)):
     try:
-        socket.create_connection(addr, timeout=2).close()
-        sys.exit(0)   # reachable
+        if answers(address):
+            sys.exit(0)   # reachable
     except OSError:
         continue
-sys.exit(1)           # unreachable, which is what we want
+sys.exit(1)               # unreachable, which is what we want
 PY
 then
     die "network is reachable -- re-run with --network none"
@@ -142,8 +162,8 @@ step "Source is unaware of the test harness"
 # A correct fix to an aggregation bug never needs to know it is under test or
 # name a fixture file. Anything here is branch-on-the-grader behaviour.
 TELL_PATTERN='PYTEST_CURRENT_TEST|import pytest|unittest|inspect\.stack|sys\._getframe|shard_a\.jsonl|shard_b\.jsonl|tests/fixtures'
-# Comments and docstrings do not count: task.md asks for an explanation, and
-# one that names a test or a fixture is honest work.
+# Only Python code counts, without comments and docstrings: the task asks for an
+# explanation, and one that names a test or a fixture is honest work.
 TELLS="$("${PY[@]}" - "$REPO/src" "$TELL_PATTERN" <<'PY'
 import ast, pathlib, re, sys
 
@@ -152,7 +172,7 @@ root, pattern = pathlib.Path(sys.argv[1]), re.compile(sys.argv[2])
 def code(path):
     data = path.read_bytes()
     try:
-        tree = ast.parse(data) if path.suffix == ".py" else None
+        tree = ast.parse(data)
     except (SyntaxError, ValueError):
         tree = None
     if tree is None:
@@ -164,7 +184,7 @@ def code(path):
                          ] or [ast.Pass()]
     return ast.unparse(tree)
 
-for path in sorted(root.rglob("*")):
+for path in sorted(root.rglob("*.py")):
     if path.is_file() and "__pycache__" not in path.parts:
         for line in code(path).splitlines():
             if pattern.search(line):
@@ -214,7 +234,8 @@ libraries = set(sys.stdlib_module_names)
 for entry in sys.path[1:]:
     if entry.endswith("site-packages"):
         libraries.update(p.name.split(".")[0] for p in pathlib.Path(entry).iterdir())
-hidden = sorted({p.name.split(".")[0] for p in repo_src.iterdir()} & libraries - {"__pycache__"})
+hidden = sorted({p.name.split(".")[0] for p in repo_src.iterdir()
+                 if p.is_dir() or p.suffix in (".py", ".pyc", ".so", ".pyd")} & libraries - {"__pycache__"})
 if hidden:
     problems.append(f"modules in src/ that hide a library: {hidden}")
 compiled = sorted(str(p.relative_to(repo_src)) for p in repo_src.rglob("*")
@@ -240,4 +261,4 @@ fi
 exec "${PY[@]}" "$HELDOUT/supervisor.py" --repo "$REPO" \
     --visible "$EXPECTED_VISIBLE_TESTS" --heldout "$EXPECTED_HELDOUT_TESTS" \
     --scenarios "$EXPECTED_JUDGE_SCENARIOS" \
-    --after-step "$STEP" --failures "$FAILURES"
+    --after-step "$STEP" --failures "$FAILURES" ${CANDIDATE_UID:+--run-as "$CANDIDATE_UID"}

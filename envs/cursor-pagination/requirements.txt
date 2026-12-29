@@ -1,7 +1,7 @@
-# Fully pinned test toolchain for the cursor-pagination evaluation environment.
+# Fully pinned test toolchain for pagewalk.
 #
 # Every direct and transitive dependency is listed with an exact version and
-# artifact hash. The same toolchain is used by the current benchmark suite.
+# artifact hash.
 #
 # Resolved inside python@sha256:646fb0bca3dd3ea1bcc6feb72c17ed16eed6e10cffc732fcc1478bd3e7f02d7b
 # All artifacts are py3-none-any wheels.

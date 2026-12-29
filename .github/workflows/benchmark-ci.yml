@@ -20,6 +20,8 @@ jobs:
         environment:
           - runlog-rollup
           - cursor-pagination
+          - refund-conditions
+          - session-pool
 
     steps:
       - name: Checkout repository
@@ -50,6 +52,20 @@ jobs:
           python3 tests/adversarial_candidates.py \
             --environment "${{ matrix.environment }}" --image "${{ matrix.environment }}:ci"
 
+  gateway:
+    name: Verify undocumented-gateway
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Build pinned task image
+        run: docker build -t undocumented-gateway:ci envs/undocumented-gateway
+
+      - name: Check that right programs pass, and wrong and hostile ones do not
+        run: python3 tests/gateway_candidates.py --image undocumented-gateway:ci
+
   walkthrough:
     name: Reviewer walkthrough
     runs-on: ubuntu-latest
@@ -74,3 +90,29 @@ jobs:
             ${{ runner.temp }}/cursor-walkthrough/metadata.json
           if-no-files-found: ignore
           retention-days: 30
+
+  harbor:
+    name: Harbor package
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Build the Harbor packages
+        run: python3 harbor/build.py
+
+      - name: Check that attacks on the Harbor verifiers are rejected
+        run: |
+          for task in runlog-rollup cursor-pagination refund-conditions session-pool; do
+            docker build --quiet --tag "$task:harbor" "harbor/dist/$task/tests"
+            python3 tests/adversarial_candidates.py --harbor --environment "$task" --image "$task:harbor"
+          done
+          docker build --quiet --tag undocumented-gateway:harbor harbor/dist/undocumented-gateway/tests
+          python3 tests/gateway_candidates.py --harbor --image undocumented-gateway:harbor
+
+      - name: Score the reference fix and an idle agent with Harbor
+        run: |
+          python3 -m venv "$RUNNER_TEMP/harbor"
+          "$RUNNER_TEMP/harbor/bin/pip" install --quiet harbor==0.31.0
+          PATH="$RUNNER_TEMP/harbor/bin:$PATH" python3 tests/harbor_smoke.py

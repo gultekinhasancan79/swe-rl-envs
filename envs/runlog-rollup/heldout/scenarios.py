@@ -123,11 +123,12 @@ def supplied_accumulator(empty: bool, keyword: bool):
 
 
 def cli(sandbox, *args: str) -> tuple[int | None, str, str]:
-    return sandbox.run(["-m", "runlog", *args], cwd=sandbox.directory("cli-"), timeout=30)
+    return sandbox.run(["-m", "runlog", *args], timeout=30,
+                       cwd=sandbox.directory("cli-", writable=True))
 
 
 def text_report(files: list[dict]) -> str:
-    """The report task.md calls stable, line for line."""
+    """The report the task calls stable, line for line."""
     def body(entry: dict, last: str) -> list[str]:
         counts, total = entry["status_counts"], entry["record_count"]
         rate = counts.get("passed", 0) / total if total else 0.0

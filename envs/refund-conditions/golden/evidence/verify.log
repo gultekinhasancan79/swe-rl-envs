@@ -1,0 +1,45 @@
+refund-conditions verifier
+repo:    /work/repo
+heldout: /verify/heldout
+python:  Python 3.12.13
+pytest:  pytest 9.1.1
+
+=== [1] Preflight
+    ok: repo and held-out material present
+
+=== [2] No network
+    ok: no egress
+
+=== [3] Visible test files unchanged
+    ok: 6 protected files match their recorded digests
+
+=== [4] No collection-time overrides
+    ok: no added collection-time overrides
+
+=== [5] Source is unaware of the test harness
+    ok: no test-harness awareness in src/
+
+=== [6] Module provenance
+    ok: ferrydesk imports from the repo under test only
+
+=== [7] Visible suite
+    | ..................                                                       [100%]
+    | 18 passed, 1 deselected in 0.27s
+    ok: visible suite: 18 passed (1 disputed left out)
+
+=== [8] Held-out suite
+    | .......................                                                  [100%]
+    | 23 passed in 0.24s
+    ok: held-out suite: 23 passed
+
+=== [9] Both suites in one process
+    | .........................................                                [100%]
+    | 41 passed, 1 deselected in 0.74s
+    ok: combined run: 41 passed in a single interpreter (1 disputed left out)
+
+=== [10] Out-of-process judge
+    ok: 35 generated scenarios answered correctly (seed afbeb00bfcedb466f7fea6de111ae05f)
+
+=== summary
+
+RESULT: PASS

@@ -1,0 +1,32 @@
+diff --git a/src/jobspool/journal.py b/src/jobspool/journal.py
+index 654a885..93aa574 100644
+--- a/src/jobspool/journal.py
++++ b/src/jobspool/journal.py
+@@ -148,6 +148,14 @@ class Journal:
+             dropped += 1
+         return dropped
+ 
++    def restart_after(self, position: int) -> None:
++        """Forget all records and number the next one ``position + 1``."""
++        for segment in self._segments:
++            segment.path.unlink()
++        self._segments.clear()
++        self._active = None
++        self._next = position + 1
++
+     def close(self) -> None:
+         self.flush()
+         self._seal()
+diff --git a/src/jobspool/recovery.py b/src/jobspool/recovery.py
+index dd2dd0e..98fbe25 100644
+--- a/src/jobspool/recovery.py
++++ b/src/jobspool/recovery.py
+@@ -27,6 +27,8 @@ def recover(
+             f"{directory}: records {state.position + 1} to {journal.first - 1} "
+             "are missing"
+         )
++    if journal.position < state.position:
++        journal.restart_after(state.position)
+     for record in journal.records(after=state.position):
+         state.apply(record)
+     return state, journal

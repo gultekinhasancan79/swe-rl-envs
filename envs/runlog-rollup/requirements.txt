@@ -1,4 +1,4 @@
-# Fully pinned test toolchain for the runlog-rollup evaluation environment.
+# Fully pinned test toolchain for runlog.
 #
 # Every direct AND transitive dependency is listed with an exact version and a
 # sha256 of the exact artifact, so `pip install --require-hashes` is a

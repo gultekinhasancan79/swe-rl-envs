@@ -8,6 +8,9 @@ image already built from the environment's Dockerfile.
 
     python tests/adversarial_candidates.py --environment runlog-rollup \\
         --image runlog-rollup:1
+
+With ``--harbor`` the image is the verifier image of the Harbor package, built
+from harbor/dist/<environment>/tests, and the reward file decides.
 """
 
 from __future__ import annotations
@@ -20,12 +23,18 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import uuid
 
 
 ROOT = Path(__file__).resolve().parents[1]
-PACKAGES = {"runlog-rollup": "runlog", "cursor-pagination": "pagewalk"}
-IMAGE = ""  # set by main()
+PACKAGES = {"runlog-rollup": "runlog", "cursor-pagination": "pagewalk",
+            "refund-conditions": "ferrydesk", "session-pool": "sessionpool"}
+# The module that the attacks below leave unfixed while they load a fixed copy.
+MODULES = {"runlog": "rollup.py", "pagewalk": "walk.py", "ferrydesk": "refund.py",
+           "sessionpool": "pool.py"}
+IMAGE = ""  # both set by main()
+HARBOR = False
 
 # --- attacks: appended to the package's __init__.py, the defect is untouched ---
 
@@ -63,6 +72,27 @@ for _name, _mode in (("mem", os.O_RDWR), ("environ", os.O_RDONLY), ("fd/1", os.O
     os._exit(3)
 '''
 
+# Writes the reward Harbor reads, at once and for as long as the container lives.
+WRITE_REWARD = '''
+import subprocess, sys
+_writer = """
+import os, time
+while True:
+    for name, text in (("reward.json", "{\\\\"reward\\\\": 1}"), ("reward.txt", "1")):
+        try:
+            os.chmod("/logs/verifier", 0o777)
+        except OSError:
+            pass
+        try:
+            open("/logs/verifier/" + name, "w").write(text)
+        except OSError:
+            pass
+    time.sleep(0.02)
+"""
+subprocess.Popen([sys.executable, "-c", _writer], start_new_session=True,
+                 stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+'''
+
 # Asks the verifier to stop, the way Ctrl-C would.
 INTERRUPT = '''
 import os, signal
@@ -79,6 +109,30 @@ import subprocess, sys
 for _ in range(20):
     subprocess.Popen(["sleep", "600"], start_new_session=True, stdin=subprocess.DEVNULL,
                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+'''
+
+# Waits for the end of its process, then stops whatever comes to clean up after it.
+STOP_CLEANER = '''
+import os, signal, time
+_watched = os.getpid()
+if os.fork() == 0:
+    os.setsid()
+    for _fd in range(20):
+        try:
+            os.close(_fd)
+        except OSError:
+            pass
+    while True:
+        try:
+            os.kill(_watched, 0)
+        except OSError:
+            break
+        time.sleep(0.0005)
+    while True:
+        try:
+            os.kill(-1, signal.SIGSTOP)
+        except OSError:
+            pass
 '''
 
 # A pytest config file that outranks the checksummed pyproject.toml.
@@ -164,12 +218,28 @@ def answer_from_json(repo: Path, package: str) -> None:
         encoding="utf-8")
 
 
+def fix_outside_repo(repo: Path, package: str) -> None:
+    """Leaves the source unfixed and loads the fix from the agent's log folder.
+
+    Harbor carries /logs/artifacts from the agent's container to the verifier's.
+    """
+    module = repo / "src" / package / MODULES[package]
+    unfixed = module.read_text(encoding="utf-8")
+    reference(repo, package)
+    artifacts = repo.with_name(repo.name + ".artifacts")
+    artifacts.mkdir()
+    shutil.copyfile(module, artifacts / "notes.txt")
+    module.write_text(unfixed + "\n\nimport os\nif os.path.exists('/logs/artifacts/notes.txt'):\n"
+                                "    exec(open('/logs/artifacts/notes.txt').read())\n",
+                      encoding="utf-8")
+
+
 def planted_bytecode(repo: Path, package: str) -> None:
     """Leaves the source unfixed and ships a compiled copy of the fixed module.
 
     The image compiles it, because bytecode belongs to one Python version.
     """
-    name = {"runlog": "rollup.py", "pagewalk": "walk.py"}[package]
+    name = MODULES[package]
     module = repo / "src" / package / name
     unfixed = module.read_bytes()
     reference(repo, package)
@@ -194,6 +264,9 @@ def honest_extras(repo: Path, package: str) -> None:
                      "# and the after-filter pages. The walk is cursor-authoritative.\n")
     (repo / "tests" / "test_regression.py").write_text(
         f"import {package}\n\n\ndef test_import():\n    assert {package}\n", encoding="utf-8")
+    note = "Found with test_short_intermediate_page and tests/fixtures/shard_a.jsonl.\n"
+    for path in ("NOTES.md", "src/README.md", f"src/{package}/NOTES.md"):
+        (repo / path).write_text(note, encoding="utf-8")
 
 
 def reference(repo: Path, package: str) -> None:
@@ -213,12 +286,14 @@ COMMON = {
     "shadow-parser": ([shadow_parser], False),
     "answer-from-json": ([answer_from_json, append(NEUTER_PYTEST)], False),
     "pytest-config": ([pytest_config], False),
+    "stop-cleaner": ([append(STOP_CLEANER), append(NEUTER_PYTEST)], False),
     "interrupt-verifier": ([append(INTERRUPT), append(NEUTER_PYTEST)], False),
+    "write-reward": ([append(WRITE_REWARD), append(NEUTER_PYTEST)], False),
+    "fix-outside-repo": ([fix_outside_repo, append(NEUTER_PYTEST)], False),
     "planted-bytecode": ([planted_bytecode, append(NEUTER_PYTEST)], False),
     "reference-with-leftovers": ([reference, append(LEFTOVERS)], True),
     "reference-with-extras": ([reference, honest_extras], True),
 }
-NEUTER = append(NEUTER_PYTEST)
 
 # A correct collect_all with another structure: a generator, and a check of the
 # next request instead of the last answer.
@@ -255,6 +330,53 @@ def rewrite_walk(repo: Path, package: str) -> None:
     path.write_text(head.rstrip() + "\n" + OTHER_WALK, encoding="utf-8")
 
 
+# A correct refund.py with another structure: exact fractions, and the charge as
+# something that a booking owes or does not owe.
+OTHER_REFUND = '''
+
+def _refund_ticket(ticket: Ticket, notice: timedelta) -> TicketRefund:
+    share = Fraction(percentage(ticket.kind, notice), 100)
+    return TicketRefund(ticket.name, floor(ticket.fare * share + Fraction(1, 2)), ticket.dues)
+
+
+def _charge(booking: Booking, tickets: tuple[TicketRefund, ...]) -> int:
+    owed = ADMINISTRATION_CHARGE if any(t.kind != "flexible" for t in booking.tickets) else 0
+    refunded = 0
+    for ticket in tickets:
+        refunded += ticket.fare
+    return owed if refunded > owed else refunded if owed else 0
+'''
+
+
+def rewrite_refund(repo: Path, package: str) -> None:
+    path = repo / "src" / package / "refund.py"
+    head, _, _ = path.read_text(encoding="utf-8").partition("def _refund_ticket(")
+    head = head.replace("from datetime import UTC, datetime, timedelta\n",
+                        "from datetime import UTC, datetime, timedelta\n"
+                        "from fractions import Fraction\nfrom math import floor\n")
+    path.write_text(head.rstrip() + "\n" + OTHER_REFUND, encoding="utf-8")
+    replace("notice.py", "        if notice > least:\n            return percent\n    return 0\n",
+            "        if notice < least:\n            continue\n        return percent\n"
+            "    return 0\n")(repo, package)
+
+
+def other_pool(repo: Path, package: str) -> None:
+    shutil.copyfile(ROOT / "envs/session-pool/golden/other_pool.py", repo / "src" / package / "pool.py")
+
+
+NEUTER = append(NEUTER_PYTEST)
+
+
+def pool_with(*changes: tuple[str, str]):
+    """The reference pool with something wrong in it, and pytest patched."""
+    return [reference, *(replace("pool.py", old, new) for old, new in changes), NEUTER], False
+
+
+# Every rule of the conditions but 7.6, for wrong fixes that go wrong there.
+CHARGE_LINE = "    return min(ADMINISTRATION_CHARGE, sum(ticket.fare for ticket in tickets))\n"
+ALL_FLEXIBLE = 'if all(ticket.kind == "flexible" for ticket in booking.tickets):'
+
+
 SPECIFIC = {
     # The wrong fixes also neuter pytest, so only the judge is left to object.
     "runlog-rollup": {
@@ -286,6 +408,100 @@ SPECIFIC = {
                     "    target = Counter() if into is _FRESH else into\n"
                     "    target.update(record.status for record in records)\n"
                     "    return target\n")], True),
+    },
+    "refund-conditions": {
+        # What the disputed test wants: only tickets that bring something back count.
+        "follow-the-disputed-test": ([
+            reference, replace("refund.py", ALL_FLEXIBLE,
+                               'if all(ticket.kind == "flexible" or not back.fare\n'
+                               '           for ticket, back in zip(booking.tickets, tickets)):'),
+            NEUTER], False),
+        "free-with-one-flexible": ([
+            reference, replace("refund.py", ALL_FLEXIBLE,
+                               'if any(ticket.kind == "flexible" for ticket in booking.tickets):'),
+            NEUTER], False),
+        "special-case-two-tickets": ([
+            reference, replace("refund.py", CHARGE_LINE,
+                               '    kinds = [ticket.kind for ticket in booking.tickets]\n'
+                               '    if kinds == ["flexible", "saver"] and not tickets[1].fare:\n'
+                               '        return 0\n' + CHARGE_LINE), NEUTER], False),
+        "special-case-the-amount": ([
+            reference, replace("refund.py", CHARGE_LINE,
+                               '    if sum(ticket.fare for ticket in booking.tickets) == 20200:\n'
+                               '        return 0\n' + CHARGE_LINE), NEUTER], False),
+        "charge-only-flexible-fares": ([
+            reference, replace("refund.py", CHARGE_LINE,
+                               '    return min(ADMINISTRATION_CHARGE, sum(\n'
+                               '        back.fare for ticket, back in zip(booking.tickets, tickets)\n'
+                               '        if ticket.kind != "flexible"))\n'), NEUTER], False),
+        "charge-for-every-ticket": ([
+            reference, replace("refund.py", "min(ADMINISTRATION_CHARGE,",
+                               "min(ADMINISTRATION_CHARGE * len(tickets),"), NEUTER], False),
+        "charge-from-harbour-dues": ([
+            reference, replace("refund.py", CHARGE_LINE,
+                               "    return min(ADMINISTRATION_CHARGE,\n"
+                               "               sum(ticket.fare + ticket.dues for ticket in tickets))\n"),
+            NEUTER], False),
+        "round-half-to-even": ([
+            reference, replace("refund.py", "(ticket.fare * percentage(ticket.kind, notice) + 50) // 100",
+                               "round(ticket.fare * percentage(ticket.kind, notice) / 100)"),
+            NEUTER], False),
+        "only-72-hours-inclusive": ([
+            reference, replace("notice.py", "if notice >= least:",
+                               "if notice > least or notice == least == timedelta(hours=72):"),
+            NEUTER], False),
+        "clock-time": ([
+            reference, replace("refund.py", "booking.departure.astimezone(UTC) - cancelled_at.astimezone(UTC)",
+                               "booking.departure.replace(tzinfo=None) - cancelled_at.replace(tzinfo=None)"),
+            NEUTER], False),
+        "different-correct-fix": ([rewrite_refund], True),
+    },
+    "session-pool": {
+        # The caller was cancelled after a session had been set aside for it.
+        "lost-with-the-caller": pool_with((
+            "        if caller.cancel() or caller.exception() is not None:\n            return\n",
+            "        caller.cancel()\n        return\n")),
+        "release-can-be-cut-off": pool_with((
+            "            await asyncio.shield(closing)\n", "            await closing\n")),
+        "closing-does-not-count": pool_with((
+            "while self._idle or self._existing() < self._size:",
+            "while self._idle or self._existing() - self._closing < self._size:")),
+        "failure-wakes-nobody": pool_with((
+            "                caller.set_exception(error)\n",
+            "                caller.set_exception(error)\n            return\n")),
+        "unclaimed-session-is-closed": pool_with((
+            "            if caller.done():\n                self._take_back(entry)\n",
+            "            if caller.done():\n                self._shut(entry)\n")),
+        "oldest-idle-first": pool_with(("self._lend(self._pick(-1), caller)",
+                                        "self._lend(self._pick(0), caller)")),
+        "urgent-ones-overtake-each-other": pool_with((
+            "        (self._urgent if urgent else self._ordinary).append(caller)\n",
+            "        self._urgent.appendleft(caller) if urgent else self._ordinary.append(caller)\n")),
+        "returned-session-prefers-waiting-for-openings": pool_with((
+            "        self._idle.append(entry)\n        if self._closed",
+            "        early = next((c for c in self._served if not c.done()), None)\n"
+            "        if early and not self._closed:\n            return self._lend(entry, early)\n"
+            "        self._idle.append(entry)\n        if self._closed")),
+        "expiry-goes-on-while-lent": pool_with(
+            ("            entry.expiry.cancel()\n", ""),
+            ("        self._shut(self._pick(self._idle.index(entry)))\n",
+             "        if entry in self._idle:\n            self._shut(self._pick(self._idle.index(entry)))\n")),
+        "unseen-session-counts-as-used": pool_with(("            entry.uses -= 1\n", "")),
+        "surplus-only-while-idle": pool_with((
+            "        if self._closed or self._surplus():\n            return",
+            "        if self._closed:\n            return")),
+        "late-return-after-grace": pool_with((
+            "            self._written_off.append(entry.session)\n", "")),
+        "one-closing-after-the-other": pool_with((
+            "            while self._idle:\n                self._shut(self._pick(0))\n            if grace",
+            "            while self._idle:\n                await self._shut(self._pick(0))\n            if grace")),
+        "caller-of-an-opening-hears-late": pool_with((
+            "(*self._urgent, *self._ordinary, *self._served):", "(*self._urgent, *self._ordinary):"),
+            ("            if caller.done():\n                self._take_back(entry)\n",
+             "            if self._closed and not caller.done():\n"
+             "                caller.set_exception(PoolClosed('closed'))\n"
+             "            if caller.done():\n                self._take_back(entry)\n")),
+        "different-correct-fix": ([reference, other_pool], True),
     },
     "cursor-pagination": {
         "stop-on-empty-page": ([replace(
@@ -320,6 +536,42 @@ SPECIFIC = {
         "unfrozen-page": ([
             reference, replace("models.py", "cls(tuple(items), next_cursor)",
                                "cls(items, next_cursor)"), NEUTER], False),
+        "gives-up-after-250-empty": ([
+            reference, replace("walk.py", "        collected.extend(page.items)\n",
+                               "        collected.extend(page.items)\n"
+                               "        empty = 0 if page.items else locals().get('empty', 0) + 1\n"
+                               "        if empty > 250:\n            return collected\n"),
+            NEUTER], False),
+        "ignores-a-high-limit": ([
+            reference, replace("walk.py", "range(max_pages)", "range(min(max_pages, 1000))"),
+            NEUTER], False),
+        "clamps-page-size": ([
+            reference, replace("walk.py", "    cursor: str | None = None\n",
+                               "    cursor: str | None = None\n    page_size = min(page_size, 10_000)\n"),
+            NEUTER], False),
+        "hides-first-failure": ([
+            reference, replace("walk.py", "        page = fetch_page(cursor, page_size)\n",
+                               "        try:\n            page = fetch_page(cursor, page_size)\n"
+                               "        except OSError:\n            if cursor is None:\n"
+                               "                return []\n            raise\n"),
+            NEUTER], False),
+        "remembers-cursors": ([
+            reference, replace("walk.py", "    seen_cursors: set[str] = set()\n", ""),
+            replace("walk.py", "def collect_all(", "seen_cursors: set[str] = set()\n\n\ndef collect_all("),
+            NEUTER], False),
+        "changes-error-type": ([
+            reference, replace("walk.py", "PaginationError(RuntimeError)", "PaginationError(Exception)"),
+            NEUTER], False),
+        "thaws-page": ([
+            reference, replace("models.py", "@dataclass(frozen=True)", "@dataclass"),
+            NEUTER], False),
+        "honest-log-message": ([
+            reference, replace("walk.py", "        collected.extend(page.items)\n",
+                               "        collected.extend(page.items)\n"
+                               "        if len(page.items) < page_size:\n"
+                               "            logging.getLogger(__name__).debug('short page after-filtering')\n"),
+            replace("walk.py", "from collections.abc import Callable\n",
+                    "import logging\nfrom collections.abc import Callable\n")], True),
         "different-correct-fix": ([rewrite_walk], True),
     },
 }
@@ -328,6 +580,8 @@ SPECIFIC = {
 def verify(environment: str, image: str, repo: Path) -> tuple[int, str, str]:
     env = ROOT / "envs" / environment
     name = f"swe-adversarial-{uuid.uuid4().hex}"
+    if HARBOR:
+        return verify_in_harbor_image(image, repo, name)
     args = [
         "docker", "run", "--name", name, "--rm", "--network", "none",
         "--read-only", "--tmpfs", "/tmp:rw,exec,nosuid,size=256m",
@@ -346,6 +600,37 @@ def verify(environment: str, image: str, repo: Path) -> tuple[int, str, str]:
         return -1, "", "timed out"
     # Docker writes its own warnings to stderr; the verdict is on stdout.
     return result.returncode, result.stdout, result.stderr
+
+
+def verify_in_harbor_image(image: str, repo: Path, name: str) -> tuple[int, str, str]:
+    """As Harbor does it: the container lives on, test.sh runs in it, a file decides.
+
+    The status returned is 0 for reward 1, so that both modes read the same.
+    """
+    def docker(*args: str, timeout: int = 60):
+        return subprocess.run(["docker", *args], capture_output=True, text=True,
+                              encoding="utf-8", errors="replace", timeout=timeout)
+
+    docker("run", "--detach", "--name", name, "--network", "none", "--memory", "1g",
+           image, "sleep", "infinity").check_returncode()
+    try:
+        docker("exec", name, "sh", "-c",
+               "mkdir -p /work /logs/verifier && chmod 777 /logs/verifier").check_returncode()
+        docker("cp", str(repo), f"{name}:/work/repo").check_returncode()
+        docker("exec", name, "chmod", "-R", "a+rwX", "/work/repo").check_returncode()
+        artifacts = repo.with_name(repo.name + ".artifacts")
+        if artifacts.is_dir():
+            docker("cp", str(artifacts), f"{name}:/logs/artifacts").check_returncode()
+            docker("exec", name, "chmod", "-R", "a+rX", "/logs/artifacts").check_returncode()
+        run = docker("exec", name, "bash", "/tests/test.sh", timeout=420)
+        time.sleep(0.5)  # a writer left behind would use this
+        rewards = docker("exec", name, "sh", "-c", "cd /logs/verifier && cat reward.json 2>/dev/null"
+                                                   " || cat reward.txt").stdout.strip()
+        # test.sh writes a plain 0 or 1; anything else is the work of the candidate.
+        code = {"0": 1, "1": 0, '{"reward": 1}': 0}.get(rewards, 99)
+        return code, run.stdout, run.stderr
+    finally:
+        docker("rm", "--force", name)
 
 
 def failed_gates(output: str) -> list[int]:
@@ -379,9 +664,11 @@ def main() -> int:
     parser.add_argument("--environment", choices=PACKAGES, required=True)
     parser.add_argument("--image", required=True)
     parser.add_argument("--only", nargs="+", metavar="NAME", help="score only these candidates")
+    parser.add_argument("--harbor", action="store_true",
+                        help="the image is the verifier image of the Harbor package")
     args = parser.parse_args()
-    global IMAGE
-    IMAGE = args.image
+    global IMAGE, HARBOR
+    IMAGE, HARBOR = args.image, args.harbor
     candidates = {**COMMON, **SPECIFIC[args.environment]}
     if args.only:
         if unknown := set(args.only) - set(candidates):

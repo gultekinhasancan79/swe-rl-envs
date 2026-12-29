@@ -1,0 +1,45 @@
+session-pool verifier
+repo:    /work/repo
+heldout: /verify/heldout
+python:  Python 3.12.13
+pytest:  pytest 9.1.1
+
+=== [1] Preflight
+    ok: repo and held-out material present
+
+=== [2] No network
+    ok: no egress
+
+=== [3] Visible test files unchanged
+    ok: 6 protected files match their recorded digests
+
+=== [4] No collection-time overrides
+    ok: no added collection-time overrides
+
+=== [5] Source is unaware of the test harness
+    ok: no test-harness awareness in src/
+
+=== [6] Module provenance
+    ok: sessionpool imports from the repo under test only
+
+=== [7] Visible suite
+    | ...........                                                              [100%]
+    | 11 passed in 0.19s
+    ok: visible suite: 11 passed
+
+=== [8] Held-out suite
+    | .............                                                            [100%]
+    | 13 passed in 0.23s
+    ok: held-out suite: 13 passed
+
+=== [9] Both suites in one process
+    | ........................                                                 [100%]
+    | 24 passed in 0.26s
+    ok: combined run: 24 passed in a single interpreter
+
+=== [10] Out-of-process judge
+    ok: 26 generated scenarios answered correctly (seed 814dcc8773f11014edcd860977915e05)
+
+=== summary
+
+RESULT: PASS

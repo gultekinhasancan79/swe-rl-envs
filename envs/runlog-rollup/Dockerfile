@@ -26,7 +26,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     LANG=C.UTF-8
 
 # This is the only step that needs the network, and it happens at build time.
-# Task execution and verification both run with `--network none`.
+# While the task is worked on and graded, the network is closed.
 COPY requirements.txt /opt/requirements.txt
 RUN pip install --no-deps --require-hashes --root-user-action=ignore \
         -r /opt/requirements.txt \
@@ -37,7 +37,7 @@ RUN pip install --no-deps --require-hashes --root-user-action=ignore \
 RUN useradd --create-home --uid 1000 --shell /bin/bash agent
 
 # The project under test. The held-out tests and verify.sh are deliberately NOT
-# copied in -- they are bind-mounted at verification time only.
+# copied in -- they exist only where the result is graded.
 COPY --chown=agent:agent repo/ /work/repo/
 
 # `src` on the path instead of `pip install -e .`: it keeps the build free of a

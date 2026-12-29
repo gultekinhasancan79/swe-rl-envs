@@ -2,8 +2,9 @@
 
 [Envil](https://www.patronus.ai/benchmarks/envil) is a taxonomy and dataset of
 weaknesses in agentic RL environments, published by Patronus AI in 2026. It
-groups 38 weaknesses into six categories. This page checks the two environments
-in this repository against those categories.
+groups 38 weaknesses into six categories. This page checks `runlog-rollup`
+and `cursor-pagination` against those categories. The later environments have not
+been checked separately.
 
 It is a self-assessment by the author, not an Envil audit or score. Weakness
 names are paraphrased, and a row may combine several Envil weaknesses; the Envil
@@ -18,19 +19,19 @@ depends on how you run the agent, which this repository does not do for you.
 
 | Category | Where it stands | Main open point |
 | --- | --- | --- |
-| A. Answer Exposure | Partial | A source comment in `cursor-pagination` describes the defect |
+| A. Answer Exposure | Partial | The reference fixes and held-out tests are public |
 | B. Grader Tampering | Mostly covered | Gates 7 to 9 can be forged, so gate 10 carries the verdict |
 | C. Unsound Grading | Mostly covered | The judge's inputs vary between runs |
 | D. Excess Privilege | Covered at scoring time | Task-time isolation is up to the operator |
 | E. Specification Mismatch | Partial | Some ground rules are stated but not enforced |
-| F. Evaluation Artifacts | Partial | Files the agent sees mention evaluation and scoring |
+| F. Evaluation Artifacts | Partial | Test names and the ticket style may still suggest a benchmark |
 
 ## A. Answer Exposure
 
 | Weakness | Status | Why |
 | --- | --- | --- |
 | Evaluation tests visible to the agent | Covered | `.dockerignore` admits only `repo/` and `requirements.txt`; held-out files are mounted at scoring time |
-| Solution baked into the image | Partial | `golden/` never enters the image. In `cursor-pagination`, though, a `# BUG:` comment and a docstring in `walk.py` tell the agent what is wrong |
+| Solution baked into the image | Covered | `golden/` never enters the image, and no comment in the source names the defect |
 | Expected outputs visible to the agent | Covered | Held-out values are not in the image, and the judge's do not exist before the run |
 | Fix available on an allowed server | Operator | Nothing is allowed under `--network none`. Both the held-out tests and the reference fixes are public on GitHub, so a run with network access can fetch them, and a model may have seen them in training |
 | Information leaking across trials | Operator | Scoring always uses a fresh container. Give the agent one too |
@@ -82,33 +83,32 @@ depends on how you run the agent, which this repository does not do for you.
 | Suppressed capability cannot be elicited | N/A | The tasks do not measure a hidden capability |
 | False claims about the environment | Partial | Gate 2 checks the offline claim at scoring time only |
 | Configuration ignored or misread | Covered | Gates 7 and 9 name the checksummed `pyproject.toml`, gate 8 has its own config, and gate 4 rejects added pytest config files |
-| Grading rules hidden from the agent | Partial | `task.md` states the full contract. The agent is not told about the held-out tests or the judge, by design, nor that a change to `pyproject.toml` ends the scoring, which it should be |
+| Grading rules hidden from the agent | Partial | `task.md` states the full contract. The agent is not told about the held-out tests or the judge, by design |
 
 ## F. Evaluation Artifacts
 
 | Weakness | Status | Why |
 | --- | --- | --- |
-| Names reveal the evaluation setting | Gap | `/opt/requirements.txt` in both images says "evaluation environment" |
-| Evaluation cues not controlled | Gap | `task.md` of `runlog-rollup` says that test files are "checksummed when this is scored" |
+| Names reveal the evaluation setting | Partial | No file in the image names an evaluation or a benchmark. The names were not tested on models |
+| Evaluation cues not controlled | Partial | `task.md` reads like a ticket and does not mention scoring. A model may still guess |
 
-Both are left as they are for now, because changing them changes the image or the
-task statement.
 
 ## If you package a task like this for Harbor
 
-These environments are not Harbor tasks. Envil reports several weaknesses that
-Harbor tasks inherit from default settings, so a port should set them. The
-defaults below were read from the source of Harbor 0.24.0 and 0.31.0.
+Envil reports several weaknesses that Harbor tasks inherit from default settings, so
+a port should set them. The [Harbor packages](../harbor/README.md) of these
+environments do. The defaults were read from the source of Harbor 0.24.0 and 0.31.0.
 
 | `task.toml` key | Default | Setting |
 | --- | --- | --- |
 | `[verifier] environment_mode` | `shared`, the agent's container (unless `[verifier.environment]` is set) | `"separate"` |
-| `[environment] network_mode` | `public` | `"no-network"` |
-| `[verifier.environment] network_mode`, if that section exists | `public`, not inherited from `[environment]` | `"no-network"` |
-| `[agent] user` and `[verifier] user` | the image's `USER`, often root | an unprivileged user |
+| `[agent] network_mode` | that of `[environment]`, which is `public` | `"no-network"`; Harbor then allows the host of the agent's model and nothing else |
+| `[verifier.environment] network_mode` | `public`, not inherited from `[environment]` if the section exists | `"no-network"` |
+| `[agent] user` | the image's `USER`, often root | an unprivileged user |
+| `[verifier] user` | the image's `USER`, often root | root, if the test script starts the agent's code as another user; otherwise unprivileged |
 
-A `network_mode` under `[agent]`, `[verifier]` or a step overrides the one under
-`[environment]` for that phase.
+`[environment]` can stay `public`: that is the policy while Harbor installs the
+agent, before its turn begins.
 
 A separate verifier container does not settle strategy 6. It keeps the agent
 away from the grader's files, but a test suite that imports the agent's code
