@@ -212,7 +212,13 @@ are now scored correctly.
 
 **A verdict in every case.** The supervisor has a time limit of its own, ignores
 an interrupt sent by the candidate, ends processes that a suite leaves behind,
-and counts an answer it cannot read as a failure.
+and counts an answer it cannot read as a failure. An audit in December 2026 found two gaps in
+this. A left-over process of the candidate could send SIGSTOP to the helper that ends such
+processes, or to the next worker in the moment in which it started, and the verifier waited for
+ever. That is not a pass, and in Harbor the reward stayed 0, but it is no verdict either. The
+helper now has a real uid that the candidate cannot signal, left-over processes are ended after
+every violation, a process that cannot start in time counts against the candidate, and an alarm
+ends the run in any case (`stop-cleaner`).
 
 [`tests/adversarial_candidates.py`](../tests/adversarial_candidates.py) runs
 these attacks under the documented container flags, and CI requires each one to

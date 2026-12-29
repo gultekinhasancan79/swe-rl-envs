@@ -31,7 +31,9 @@ def alive():
 for _ in range(100):
     child = os.fork()
     if child == 0:
-        os.setgroups([]); os.setgid(uid); os.setuid(uid)
+        # Only the effective uid is the candidate's: enough to signal its processes, and
+        # they cannot signal this one, for example to stop it.
+        os.setgroups([]); os.setresgid(uid, uid, uid); os.setresuid(uid + 1, uid, uid + 1)
         try:
             os.kill(-1, 9)
         finally:

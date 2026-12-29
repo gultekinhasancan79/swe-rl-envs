@@ -44,6 +44,10 @@ import time
 import xml.etree.ElementTree as ET
 
 sys.dont_write_bytecode = True
+# With vfork this process would sleep until its child has started, and nothing but SIGKILL
+# could wake it. A candidate that stops the child in that moment would hold it for ever.
+# Without vfork the alarm below can end the wait.
+subprocess._USE_VFORK = False
 
 HERE = Path(__file__).resolve().parent
 TIME_LIMIT = 240  # for the whole run; callers allow at least 300 s
@@ -69,6 +73,47 @@ class Violation(Exception):
 
 class Silence(Violation):
     """The candidate stopped answering. One is enough to end the judge."""
+
+
+class OutOfTime(BaseException):
+    """The last resort: whatever this process is waiting for, the run ends here."""
+
+
+START_LIMIT = 15
+_start_by = float("inf")  # when the process that is being started has to run
+
+
+def end_after(seconds: float) -> None:
+    """From now on, look at the clock every second, wherever this process is waiting."""
+    end = time.monotonic() + seconds
+
+    def ring(*_: object) -> None:  # the candidate can send this signal, too: only the time counts
+        nonlocal end
+        if time.monotonic() >= end:
+            end = time.monotonic() + 20  # for cleaning up
+            raise OutOfTime(f"no verdict within {seconds:.0f} seconds")
+        if time.monotonic() >= _start_by:
+            raise Silence("a process of the candidate kept the next one from starting")
+
+    signal.signal(signal.SIGALRM, ring)
+    signal.setitimer(signal.ITIMER_REAL, 1, 1)
+
+
+def stop_clock() -> None:
+    """Before exit: Python gives its handlers up on the way out, and a ring would then kill
+    this process and replace its exit status."""
+    signal.setitimer(signal.ITIMER_REAL, 0)
+    signal.signal(signal.SIGALRM, signal.SIG_IGN)
+
+
+def start(args: list[str], **options: object) -> subprocess.Popen:
+    """Popen for candidate code, with a limit on the time until the process runs."""
+    global _start_by
+    _start_by = time.monotonic() + START_LIMIT
+    try:
+        return subprocess.Popen(args, **options)
+    finally:
+        _start_by = float("inf")
 
 
 def time_left(at_most: float) -> float:
@@ -144,6 +189,16 @@ def running_as(uid: int) -> bool:
     return False
 
 
+# Ends every process of the user in argv[1]. Only its effective uid is that user's, which
+# is enough to signal those processes. They cannot signal it back, for example to stop it.
+END_ALL = """
+import os, sys
+uid = int(sys.argv[1])
+os.setgroups([]); os.setresgid(uid, uid, uid); os.setresuid(uid + 1, uid, uid + 1)
+os.kill(-1, 9)
+"""
+
+
 def sweep(uid: int | None) -> None:
     """End and reap whatever a candidate left running.
 
@@ -154,8 +209,7 @@ def sweep(uid: int | None) -> None:
     if uid is not None:
         # End first, look afterwards: a process that keeps forking can slip past a look.
         for _ in range(50):
-            subprocess.run([sys.executable, "-I", "-c", "import os; os.kill(-1, 9)"],
-                           user=uid, group=uid, extra_groups=[], cwd="/",
+            subprocess.run([sys.executable, "-I", "-c", END_ALL, str(uid)], cwd="/", timeout=30,
                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             if not running_as(uid):
                 return
@@ -204,7 +258,7 @@ class Sandbox:
         # Output goes to unnamed files rather than pipes: a background process
         # left behind by the candidate cannot keep this call waiting.
         with tempfile.TemporaryFile() as out, tempfile.TemporaryFile() as err:
-            process = subprocess.Popen(
+            process = start(
                 [sys.executable, *args], cwd=cwd, env=self.env,
                 stdin=subprocess.DEVNULL, stdout=out,
                 stderr=subprocess.STDOUT if merge else err,
@@ -266,7 +320,7 @@ class Worker:
             # Isolated, with the candidate's src/ added by the worker after its own
             # imports: a src/json.py must not answer in place of the package.
             self._errors = tempfile.TemporaryFile()
-            self._process = subprocess.Popen(
+            self._process = start(
                 [sys.executable, "-I", "-B", "-X", f"pycache_prefix={NO_BYTECODE}",
                  str(HERE / "worker.py"), str(self._sandbox.repo / "src")],
                 cwd=self._sandbox.directory("worker-", writable=True), env=self._sandbox.env,
@@ -415,9 +469,11 @@ def judge(sandbox: Sandbox, seed: str, expected: int) -> list[str]:
             except Violation as violation:
                 problems.append(f"{name}: {violation}")
                 worker.stop()
+                sweep(sandbox.uid)  # what it left behind must not get at the next one
             except Exception as error:  # an answer of a shape no scenario expects
                 problems.append(f"{name}: unusable answer ({type(error).__name__})")
                 worker.stop()
+                sweep(sandbox.uid)
     finally:
         worker.stop()
         sweep(sandbox.uid)
@@ -439,6 +495,7 @@ def main() -> int:
     args = parser.parse_args()
 
     protect_self()
+    end_after(TIME_LIMIT + 30)
     if os.getpid() == 1:
         # Python would turn a candidate's SIGINT into an exception here. Without a
         # handler the kernel drops it, as it does every signal that PID 1 of a
@@ -510,6 +567,8 @@ if __name__ == "__main__":
     except SystemExit:
         raise
     except BaseException as error:  # a broken harness must never score as a pass
+        stop_clock()
         print(f"\n    FATAL: supervisor error: {clip(repr(error))}\n\nRESULT: FAIL", flush=True)
         status = 1
+    stop_clock()
     sys.exit(status)

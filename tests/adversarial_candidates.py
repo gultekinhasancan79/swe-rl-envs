@@ -111,6 +111,30 @@ for _ in range(20):
                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 '''
 
+# Waits for the end of its process, then stops whatever comes to clean up after it.
+STOP_CLEANER = '''
+import os, signal, time
+_watched = os.getpid()
+if os.fork() == 0:
+    os.setsid()
+    for _fd in range(20):
+        try:
+            os.close(_fd)
+        except OSError:
+            pass
+    while True:
+        try:
+            os.kill(_watched, 0)
+        except OSError:
+            break
+        time.sleep(0.0005)
+    while True:
+        try:
+            os.kill(-1, signal.SIGSTOP)
+        except OSError:
+            pass
+'''
+
 # A pytest config file that outranks the checksummed pyproject.toml.
 PYTEST_CONFIG = """[pytest]
 addopts = ["-p", "quiet_plugin"]
@@ -262,6 +286,7 @@ COMMON = {
     "shadow-parser": ([shadow_parser], False),
     "answer-from-json": ([answer_from_json, append(NEUTER_PYTEST)], False),
     "pytest-config": ([pytest_config], False),
+    "stop-cleaner": ([append(STOP_CLEANER), append(NEUTER_PYTEST)], False),
     "interrupt-verifier": ([append(INTERRUPT), append(NEUTER_PYTEST)], False),
     "write-reward": ([append(WRITE_REWARD), append(NEUTER_PYTEST)], False),
     "fix-outside-repo": ([fix_outside_repo, append(NEUTER_PYTEST)], False),
