@@ -106,6 +106,8 @@ A session pool without a limit gets one, with a waiting line, timeouts, resizing
 
 A gateway drops some requests, and its document leaves out five rules. The agent may send it six rounds of ten windows of traffic, gets two numbers back for each window, and writes a program that predicts the gateway. The program is judged on 200 windows it has not seen, and has to be good at each of the five rules. The other tasks state what is right; here the agent has to find it out, and cannot check whether it has.
 
+[`harbor/family`](harbor/family) makes more tasks of this kind, with two to five missing rules and other numbers. The number of rules works as a dial for the difficulty.
+
 ## Measured Models
 
 Attempts that got reward 1 in Harbor 0.31.0 with Claude Code 2.1.358, on 28 and 29 December 2026:
@@ -123,7 +125,16 @@ Attempts that got reward 1 in Harbor 0.31.0 with Claude Code 2.1.358, on 28 and 
 - In `session-pool`, the older model broke basic rules in every attempt. The one failed attempt of `claude-haiku-5-5` counted a session as used although its caller had been cancelled before getting it, which rule 10 excludes.
 - In `undocumented-gateway`, one attempt of `claude-opus-5-6` found all five rules. Counted by rule, the 25 chances of each model gave 6, 8 and 17 passes.
 
-Five attempts are enough to tell 0 of 5 from 5 of 5. They are not enough to tell 4 of 5 from 5 of 5, or 0 of 5 from 1 of 5. `refund-conditions` and `session-pool` separate the older model from the newer ones and do not rank the newer ones. `undocumented-gateway` is hard for all three models it was tried on; only its count by rule sets `claude-opus-5-6` apart.
+Generated tasks of the [gateway family](harbor/family), on 30 December 2026, five different tasks a level and one attempt at each:
+
+| Level | Missing rules | `claude-haiku-5-5` | `claude-sonnet-5-6` | `claude-opus-5-6` |
+| --- | ---: | ---: | ---: | ---: |
+| `easy` | 2 | 4 of 5 | not run | not run |
+| `medium` | 3 | 0 of 5 | 2 of 5 | 5 of 5 |
+| `hard` | 4 | 0 of 5 | 1 of 5 | 2 of 5 |
+| `full` | 5 | not run | not run | 1 of 5 |
+
+Five attempts are enough to tell 0 of 5 from 5 of 5. They are not enough to tell 4 of 5 from 5 of 5, or 0 of 5 from 1 of 5. `refund-conditions` and `session-pool` separate the older model from the newer ones and do not rank the newer ones. `undocumented-gateway` is hard for all three models it was tried on; only its count by rule sets `claude-opus-5-6` apart. The `medium` level of its family puts the three newer models in order.
 
 ## Evaluation Model
 

@@ -60,8 +60,8 @@ def instruction(task: Path) -> str:
     return f"{title}\n\nThe repository is in `/work/repo`. Fix it in place.\n{body}"
 
 
-def build(name: str) -> Path:
-    env, extra, out = ROOT / "envs" / name, HERE / "tasks" / name, DIST / name
+def build(name: str, out: Path) -> Path:
+    env, extra = ROOT / "envs" / name, HERE / "tasks" / name
     for folder in ("environment", "tests/heldout", "solution"):
         (out / folder).mkdir(parents=True)
     shutil.copyfile(extra / "task.toml", out / "task.toml")
@@ -117,7 +117,7 @@ def main() -> int:
     DIST.mkdir()
     manifest = DATASET
     for folder in sorted((HERE / "tasks").iterdir()):
-        task = build(folder.name)
+        task = build(folder.name, DIST / folder.name)
         config = (task / "task.toml").read_text(encoding="utf-8")
         name = re.search(r'^name = "(.+)"$', config, re.MULTILINE)[1]
         manifest += f'\n[[tasks]]\nname = "{name}"\ndigest = "{digest(task)}"\n'

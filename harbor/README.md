@@ -36,6 +36,10 @@ Attempts that got reward 1 in Harbor 0.31.0 with Claude Code 2.1.358, on 28 and 
 
 Five attempts do not tell 4 of 5 from 5 of 5, or 0 of 5 from 1 of 5.
 
+[`family/`](https://github.com/gultekinhasancan79/swe-rl-envs/tree/main/harbor/family) in the
+source makes more tasks like `undocumented-gateway`, at four levels of difficulty. They are not in
+this dataset.
+
 ## Network
 
 Harbor installs the agent with network access and then closes it. During the

@@ -66,6 +66,13 @@ jobs:
       - name: Check that right programs pass, and wrong and hostile ones do not
         run: python3 tests/gateway_candidates.py --image undocumented-gateway:ci
 
+      - name: Make one task of each level of the family and check it
+        run: |
+          for level in easy medium hard full; do
+            python3 harbor/family/make.py "$level" 1
+            python3 tests/gateway_family.py "harbor/dist-family/gateway-$level-1"
+          done
+
   walkthrough:
     name: Reviewer walkthrough
     runs-on: ubuntu-latest
@@ -110,9 +117,13 @@ jobs:
           done
           docker build --quiet --tag undocumented-gateway:harbor harbor/dist/undocumented-gateway/tests
           python3 tests/gateway_candidates.py --harbor --image undocumented-gateway:harbor
+          python3 harbor/family/make.py medium 1
+          docker build --quiet --tag gateway-medium-1:harbor harbor/dist-family/gateway-medium-1/tests
+          python3 tests/gateway_family.py harbor/dist-family/gateway-medium-1 --image gateway-medium-1:harbor
 
       - name: Score the reference fix and an idle agent with Harbor
         run: |
           python3 -m venv "$RUNNER_TEMP/harbor"
           "$RUNNER_TEMP/harbor/bin/pip" install --quiet harbor==0.31.0
           PATH="$RUNNER_TEMP/harbor/bin:$PATH" python3 tests/harbor_smoke.py
+          PATH="$RUNNER_TEMP/harbor/bin:$PATH" python3 tests/harbor_smoke.py --dist harbor/dist-family
