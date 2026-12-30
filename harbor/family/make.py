@@ -5,7 +5,8 @@
     python harbor/family/make.py cache hard 1
     harbor run -p harbor/dist-family -a oracle
 
-``undocumented-gateway``, ``undocumented-cache`` and ``undocumented-heater`` stay the only sources. A task of a family
+``undocumented-gateway``, ``undocumented-cache``, ``undocumented-heater`` and
+``undocumented-printer`` stay the only sources. A task of a family
 is such a package with fewer hidden rules, or as many with other numbers. The level says
 which rules there are, and the seed draws their numbers, the judge's windows and the examples.
 The same family, level and seed always give the same task. Needs Python 3.10+ and Git.
@@ -36,9 +37,11 @@ ORDER = {
     "gateway": ("urgent", "idle", "slow", "shed", "mix"),
     "cache": ("large", "expire", "share", "loyal", "flip", "echo"),
     "heater": ("door", "run", "drop", "spike", "tired", "wary"),
+    "printer": ("limit", "hurry", "setup", "rest", "crowd", "echo"),
 }
 # What the service says about a window: a count, and a second number.
-FIELDS = {"gateway": ("accepted", "health"), "cache": ("hits", "fill"), "heater": ("on", "last")}
+FIELDS = {"gateway": ("accepted", "health"), "cache": ("hits", "fill"), "heater": ("on", "last"),
+          "printer": ("printed", "backlog")}
 LEVELS = {"easy": 2, "medium": 3, "hard": 4, "full": 5, "extreme": 6}  # how many rules
 WORDS = {2: "two", 3: "three", 4: "four", 5: "five", 6: "six"}
 
@@ -89,6 +92,25 @@ def heater_reference(path: Path, rules) -> None:
         change(path, ("210 - 12 if weary", f"210 - {tired.tenths} if weary"),
                ("periods.get(at // 900 - 2, [])", f"periods.get(at // {tired.period} - {tired.delay}, [])"),
                ("periods.setdefault(at // 900, [])", f"periods.setdefault(at // {tired.period}, [])"))
+
+
+def printer_reference(path: Path, rules) -> None:
+    limit, hurry, setup, rest, crowd, echo = (getattr(rules, name) for name in ORDER["printer"])
+    change(
+        path,
+        ('job["pages"] <= 40:', f'job["pages"] <= {limit.pages}:'),
+        ("(min(longest, 20) if", f"(min(longest, {hurry.s}) if"),
+        ("free += 5\n", f"free += {setup.s}\n" if setup else "pass\n"),
+        ("if in_a_row >= 18:", f"if in_a_row >= {rest.jobs}:" if rest else "if False:"),
+        ("free += 20\n", f"free += {rest.s if rest else 0}\n"),
+        ("if len(line) > 4 else", f"if len(line) > {crowd.more} else" if crowd else "if False else"),
+        ("begun.get(free // 120 - 2, 0) * 100 >= 120 * 75",
+         f"begun.get(free // {echo.period} - {echo.delay}, 0) * 100 >= {echo.period * echo.pct}"
+         if echo else "False"),
+        ("longest = 30 if tight else 60", f"longest = {echo.s if echo else 60} if tight else 60"))
+    if echo:
+        change(path, ("begun[free // 120] = begun.get(free // 120, 0)",
+                      f"begun[free // {echo.period}] = begun.get(free // {echo.period}, 0)"))
 
 
 def load_solver(family: str):
@@ -235,7 +257,8 @@ def make(family: str, level: str, seed: int, out: Path = OUT) -> Path:
     change(config, (f'gultekinhasancan79/undocumented-{family}"', f'gultekinhasancan79/{task.name}"'),
            (f"Find {before} undocumented rules", f"Find {word} undocumented rules"))
     solution = task / "solution/files/predict.py"
-    {"gateway": gateway_reference, "cache": cache_reference, "heater": heater_reference}[family](solution, rules)
+    {"gateway": gateway_reference, "cache": cache_reference, "heater": heater_reference,
+     "printer": printer_reference}[family](solution, rules)
     # The comments give the numbers of the shipped task.
     text = re.sub(r"\n +#[^\n]*|  +# [^\n]*", "", solution.read_text(encoding="utf-8"))
     solution.write_text(text, encoding="utf-8", newline="\n")

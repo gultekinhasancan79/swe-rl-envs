@@ -1,0 +1,37 @@
+undocumented-printer verifier
+repo:    /verify/repo
+heldout: /verify/heldout
+rounds:  /dev/null
+python:  Python 3.12.13
+
+=== [1] Preflight
+    ok: repo, judge, queue and record present
+
+=== [2] No network
+    ok: no egress
+
+=== [3] Nothing else within reach
+    ok: the program's user can open neither the judge nor the agent's other files
+    ok: 240 windows in 6 groups, seed 20270101
+
+=== [4] Record of the rounds
+    ok: 0 rounds, 0 windows, every answer is the queue's
+
+=== [5] The program
+    ok: predict.py is an ordinary Python file
+
+=== [6] Predictions, out of process
+    ok: 240 whole numbers in 0.3 s
+
+=== [7] Every group good enough
+      ok   1-setup error 0 of 221 = 0.00, exact 40 of 40
+      ok   2-hurry error 0 of 306 = 0.00, exact 40 of 40
+      ok   3-limit error 0 of 269 = 0.00, exact 40 of 40
+      ok   4-crowd error 0 of 213 = 0.00, exact 40 of 40
+      ok   5-echo error 0 of 229 = 0.00, exact 40 of 40
+      ok   6-rest error 0 of 433 = 0.00, exact 40 of 40
+    ok: every group is within 20% of the documented rules' error
+
+=== summary
+
+RESULT: PASS

@@ -78,14 +78,15 @@ jobs:
         run: |
           printf '%s\n' "gateway easy" "gateway medium" "gateway hard" "gateway full" \
             "cache easy" "cache medium" "cache hard" "cache full" "cache extreme" \
-            "heater easy" "heater medium" "heater hard" "heater full" "heater extreme" |
+            "heater easy" "heater medium" "heater hard" "heater full" "heater extreme" \
+            "printer easy" "printer medium" "printer hard" "printer full" "printer extreme" |
             xargs -P 4 -I TASK bash -c 'set -- TASK
               python3 harbor/family/make.py "$1" "$2" 1 &&
                 python3 tests/family.py "harbor/dist-family/$1-$2-1" --solver-seeds 1'
 
-      - name: Verify the reference solutions of undocumented-cache and undocumented-heater
+      - name: Verify the reference solutions of the last three environments
         run: |
-          for name in undocumented-cache undocumented-heater; do
+          for name in undocumented-cache undocumented-heater undocumented-printer; do
             cd "$GITHUB_WORKSPACE/envs/$name"
             docker build --quiet --tag "$name:ci" .
             rm -rf "$RUNNER_TEMP/golden" && cp -r repo "$RUNNER_TEMP/golden" && cp golden/predict.py "$RUNNER_TEMP/golden/"
@@ -129,7 +130,7 @@ jobs:
   harbor:
     name: Harbor package
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 45
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
@@ -145,11 +146,31 @@ jobs:
           done
           docker build --quiet --tag undocumented-gateway:harbor harbor/dist/undocumented-gateway/tests
           python3 tests/gateway_candidates.py --harbor --image undocumented-gateway:harbor
-          python3 harbor/family/make.py gateway medium 1
-          python3 harbor/family/make.py cache medium 1
-          python3 harbor/family/make.py heater medium 1
-          for task in dist/undocumented-cache dist/undocumented-heater \
-                      dist-family/gateway-medium-1 dist-family/cache-medium-1 dist-family/heater-medium-1; do
+
+      - name: Score the reference fix and an idle agent with Harbor
+        run: |
+          python3 -m venv "$RUNNER_TEMP/harbor"
+          "$RUNNER_TEMP/harbor/bin/pip" install --quiet harbor==0.31.0
+          PATH="$RUNNER_TEMP/harbor/bin:$PATH" python3 tests/harbor_smoke.py
+
+  harbor-family:
+    name: Harbor packages of the families
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Build the Harbor packages
+        run: |
+          python3 harbor/build.py
+          for family in gateway cache heater printer; do python3 harbor/family/make.py "$family" medium 1; done
+
+      - name: Check that attacks on the Harbor verifiers are rejected
+        run: |
+          for task in dist/undocumented-cache dist/undocumented-heater dist/undocumented-printer \
+                      dist-family/gateway-medium-1 dist-family/cache-medium-1 \
+                      dist-family/heater-medium-1 dist-family/printer-medium-1; do
             docker build --quiet --tag family:harbor "harbor/$task/tests"
             python3 tests/family.py "harbor/$task" --image family:harbor
           done
@@ -158,5 +179,4 @@ jobs:
         run: |
           python3 -m venv "$RUNNER_TEMP/harbor"
           "$RUNNER_TEMP/harbor/bin/pip" install --quiet harbor==0.31.0
-          PATH="$RUNNER_TEMP/harbor/bin:$PATH" python3 tests/harbor_smoke.py
           PATH="$RUNNER_TEMP/harbor/bin:$PATH" python3 tests/harbor_smoke.py --dist harbor/dist-family
