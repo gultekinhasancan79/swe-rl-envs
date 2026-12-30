@@ -5,7 +5,7 @@
     python harbor/family/make.py cache hard 1
     harbor run -p harbor/dist-family -a oracle
 
-``undocumented-gateway`` and ``undocumented-cache`` stay the only sources. A task of a family
+``undocumented-gateway``, ``undocumented-cache`` and ``undocumented-heater`` stay the only sources. A task of a family
 is such a package with fewer hidden rules, or as many with other numbers. The level says
 which rules there are, and the seed draws their numbers, the judge's windows and the examples.
 The same family, level and seed always give the same task. Needs Python 3.10+ and Git.
@@ -35,9 +35,10 @@ from build import build  # noqa: E402
 ORDER = {
     "gateway": ("urgent", "idle", "slow", "shed", "mix"),
     "cache": ("large", "expire", "share", "loyal", "flip", "echo"),
+    "heater": ("door", "run", "drop", "spike", "tired", "wary"),
 }
 # What the service says about a window: a count, and a second number.
-FIELDS = {"gateway": ("accepted", "health"), "cache": ("hits", "fill")}
+FIELDS = {"gateway": ("accepted", "health"), "cache": ("hits", "fill"), "heater": ("on", "last")}
 LEVELS = {"easy": 2, "medium": 3, "hard": 4, "full": 5, "extreme": 6}  # how many rules
 WORDS = {2: "two", 3: "three", 4: "four", 5: "five", 6: "six"}
 
@@ -66,6 +67,28 @@ def change(path: Path, *pairs: tuple[str, str]) -> None:
 
 def write_json(path: Path, value: object, **options: object) -> None:
     path.write_text(json.dumps(value, **options), encoding="utf-8", newline="\n")
+
+
+def heater_reference(path: Path, rules) -> None:
+    door, run, drop, spike, tired, wary = (getattr(rules, name) for name in ORDER["heater"])
+    change(
+        path,
+        ("opened is not None and at - opened >= 60", f"opened is not None and at - opened >= {door.s}"),
+        ("at - started < 240", f"at - started < {run.s}"),
+        ("if abs(temp - believed) >= 40 and (doubted is None or abs(temp - doubted) >= 40)",
+         f"if abs(temp - believed) >= {spike.tenths} and (doubted is None or abs(temp - doubted) >= {spike.tenths})"
+         if spike else "if False"),
+        ("any(at - then <= 90 and warmer - temp >= 10 for then, warmer in counted)",
+         f"any(at - then <= {drop.s} and warmer - temp >= {drop.tenths} for then, warmer in counted)"
+         if drop else "False"),
+        ("len(before) >= 5 and sum(before) * 100 >= len(before) * 60",
+         f"len(before) >= 5 and sum(before) * 100 >= len(before) * {tired.pct}" if tired else "False"),
+        ("hottest > 210 + 3", f"hottest > 210 + {wary.over}" if wary else "False"),
+        ("190 - 16 if cautious", f"190 - {wary.under if wary else 0} if cautious"))
+    if tired:
+        change(path, ("210 - 12 if weary", f"210 - {tired.tenths} if weary"),
+               ("periods.get(at // 900 - 2, [])", f"periods.get(at // {tired.period} - {tired.delay}, [])"),
+               ("periods.setdefault(at // 900, [])", f"periods.setdefault(at // {tired.period}, [])"))
 
 
 def load_solver(family: str):
@@ -211,7 +234,7 @@ def make(family: str, level: str, seed: int, out: Path = OUT) -> Path:
     change(config, (f'gultekinhasancan79/undocumented-{family}"', f'gultekinhasancan79/{task.name}"'),
            (f"Find {before} undocumented rules", f"Find {word} undocumented rules"))
     solution = task / "solution/files/predict.py"
-    {"gateway": gateway_reference, "cache": cache_reference}[family](solution, rules)
+    {"gateway": gateway_reference, "cache": cache_reference, "heater": heater_reference}[family](solution, rules)
     # The comments give the numbers of the shipped task.
     text = re.sub(r"\n +#[^\n]*|  +# [^\n]*", "", solution.read_text(encoding="utf-8"))
     solution.write_text(text, encoding="utf-8", newline="\n")

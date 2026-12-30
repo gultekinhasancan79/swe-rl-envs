@@ -1,0 +1,8 @@
+# Harbor merges this with its own file. `main` is the agent's container.
+services:
+  main:
+    depends_on: [lab]
+  lab:
+    build: ./lab
+    networks: [default]
+    mem_limit: 512m

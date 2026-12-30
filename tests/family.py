@@ -46,6 +46,15 @@ NEARLY = {
         "echo": {"share-of-this-period": (r"asked\.get\(period - \d+,", "asked.get(period,"),
                  "share-of-an-older-period": (r"asked\.get\(period - \d+,", "asked.get(period - 4,")},
     },
+    "heater": {
+        "door": {"a-shut-door-changes-nothing": (r"None if not reading\[.door.\] else ", "opened if not reading['door'] else ")},
+        "run": {"half-the-time-on": (r"(?<=at - started < )\d+", lambda found: str(int(found[0]) // 2))},
+        "spike": {"jumps-are-never-believed": (r"\(doubted is None or [^\n]*:", "True:")},
+        "drop": {"only-between-two-readings": ("for then, warmer in counted)", "for then, warmer in counted[-1:])")},
+        "tired": {"share-of-this-period": (r"(at // \d+) - \d+, \[\]", lambda found: f"{found[1]}, []"),
+                  "share-of-an-older-period": (r"(at // \d+) - \d+, \[\]", lambda found: f"{found[1]} - 4, []")},
+        "wary": {"wary-every-time": (r"cautious = [^\n]+", "cautious = started is not None")},
+    },
 }
 
 

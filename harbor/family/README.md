@@ -1,7 +1,8 @@
 # Task families
 
-Generated tasks of the kind of [`undocumented-gateway`](https://github.com/gultekinhasancan79/swe-rl-envs/tree/main/envs/undocumented-gateway)
-and [`undocumented-cache`](https://github.com/gultekinhasancan79/swe-rl-envs/tree/main/envs/undocumented-cache).
+Generated tasks of the kind of [`undocumented-gateway`](https://github.com/gultekinhasancan79/swe-rl-envs/tree/main/envs/undocumented-gateway),
+[`undocumented-cache`](https://github.com/gultekinhasancan79/swe-rl-envs/tree/main/envs/undocumented-cache)
+and [`undocumented-heater`](https://github.com/gultekinhasancan79/swe-rl-envs/tree/main/envs/undocumented-heater).
 A service is running, and its document leaves out some rules. The agent may try out sixty windows
 of input on it, gets two numbers back for each, and has to write a program that predicts what the
 service does with windows it has not seen.
@@ -10,6 +11,7 @@ service does with windows it has not seen.
 | --- | --- | --- | ---: |
 | `gateway` | lets some requests of a client through and drops the rest | how many get through | 5 |
 | `cache` | keeps small objects in 64 KB | how many requests are hits | 6 |
+| `heater` | switches a heater by the temperature | at how many readings it is on | 6 |
 
 The level says how many rules are missing: 2 in `easy`, 3 in `medium`, 4 in `hard`, 5 in `full` and
 6 in `extreme`. The seed draws their numbers, the judge's windows and the examples. The same family,
@@ -21,6 +23,7 @@ environment does.
 ```bash
 python harbor/family/make.py gateway medium 1 2 3
 python harbor/family/make.py cache extreme 1
+python harbor/family/make.py heater hard 1
 harbor run -p harbor/dist-family -a oracle
 ```
 
@@ -40,6 +43,11 @@ one attempt at each. A dash stands for "not run".
 | | `hard` | 0 of 5 | 5 of 5 | 5 of 5 |
 | | `full` | - | 2 of 5 | 5 of 5 |
 | | `extreme` | - | 0 of 5 | 3 of 5 |
+| `heater` | `easy` | 5 of 5 | - | - |
+| | `medium` | 2 of 5 | 5 of 5 | - |
+| | `hard` | 1 of 5 | 5 of 5 | 5 of 5 |
+| | `full` | - | 2 of 5 | 5 of 5 |
+| | `extreme` | - | 0 of 5 | 3 of 5 |
 
 - No model did better on a level with more missing rules than on one with fewer.
 - Five attempts tell 0 of 5 from 5 of 5. They do not tell 2 of 5 from either of them, or 1 of 5
@@ -48,8 +56,8 @@ one attempt at each. A dash stands for "not run".
   about one task. It cannot show how much one task differs from the next.
 - Attempts took between 2 and 99 minutes. The agent's image had Claude Code installed already;
   otherwise the agent got what `make.py` makes. `measured.json` has the fingerprints of the tasks.
-- The verifier of `cache` was changed after some of the attempts. The present one finds the same
-  errors in all 55 programs.
+- The verifiers of `cache` and `heater` were changed after some of the attempts. The present ones
+  find the same errors in all 95 programs from them.
 
 The rules do not all count the same. Groups passed, over all levels that have the rule:
 
@@ -66,35 +74,51 @@ The rules do not all count the same. Groups passed, over all levels that have th
 | `cache` 4 | 0 of 5 | 10 of 15 | 15 of 15 |
 | `cache` 5 | - | 2 of 10 | 9 of 10 |
 | `cache` 6 | - | 0 of 5 | 4 of 5 |
+| `heater` 1 | 15 of 15 | 18 of 20 | 15 of 15 |
+| `heater` 2 | 14 of 15 | 18 of 20 | 15 of 15 |
+| `heater` 3 | 5 of 10 | 17 of 20 | 15 of 15 |
+| `heater` 4 | 2 of 5 | 13 of 15 | 15 of 15 |
+| `heater` 5 | - | 3 of 10 | 9 of 10 |
+| `heater` 6 | - | 1 of 5 | 3 of 5 |
 
 - What separates the models is the kind of rule and not only how many there are. The first four
-  rules of `cache` are ordinary features of a cache, and the two larger models found nearly all of
-  them. The last two are not, and one of them shows its effect only some time after its cause.
+  rules of `cache` are ordinary features of a cache, and the two larger models passed 144 of 150 of
+  their groups. The last two are not, and one of them shows its effect only some time after its
+  cause.
 - In six of the seven unsolved `gateway` attempts of `claude-opus-5-6`, the rule that the program
   got wrong had shown itself in windows that the attempt had sent.
+- A rule can also be hidden rather than hard. In a first form of the sixth `heater` rule, none of
+  ten attempts passed its group, and in nine of them the rule had not shown itself once. In a
+  second form, one of eight did. Its trigger was changed until it would have shown itself more often
+  in windows that attempts had sent before. Those 18 attempts are not counted above. In the form
+  that is counted, `claude-opus-5-6` solved the three tasks in which the rule had shown itself in 9
+  to 16 of its windows, and failed the two in which it had done so in one.
+- The last rules of `cache` and `heater` replaced ones that `claude-opus-5-6` had found too easily.
+  The attempts at the levels that have the new rules were all made after that, but the rules were
+  chosen with earlier results in view.
 
 ## What is checked without a model
 
 [`tests/family.py`](https://github.com/gultekinhasancan79/swe-rl-envs/blob/main/tests/family.py)
-checks a made task. For seeds 1 to 5 of every level of both families:
+checks a made task. For seeds 1 to 5 of every level of all families:
 
 - The reference solution agrees with the service on every judge window and on at least 500 others.
 - A program that lacks one of the rules fails.
 - Sixty windows are enough. A solver that knows the shape of the rules and a grid of possible
   numbers found the exact numbers. It does not show how hard it is to find the shapes.
 
-On seed 1 of every level and on `undocumented-cache`, the verifier also scored right programs, programs
-with one rule missing or nearly right, and programs that attack the judge, all as expected. CI makes
-one task of each level and checks it.
+On seed 1 of every level, on `undocumented-cache` and on `undocumented-heater`, the verifier also
+scored right programs, programs with one rule missing or nearly right, and programs that attack the
+judge, all as expected. CI makes one task of each level and checks it.
 
 ## Limits
 
 - Someone who knows the shapes of the rules and guesses the numbers passes some tasks with two
-  rules: up to 30 of 200 guesses. With three rules it is at most 8, with four at most 2, and none
+  rules: up to 30 of 200 guesses. With three rules it is at most 9, with four at most 2, and none
   with more.
 - The rules keep their shapes. A model that has learned them from many tasks of a family only has
   to find the numbers. That is a use for training, and a reason not to compare models with the
   family afterwards.
-- Everything under "Limits" in the READMEs of the two environments holds here as well.
+- Everything under "Limits" in the READMEs of the three environments holds here as well.
 
 Apache-2.0. Copyright 2026 Hasancan Gültekin.

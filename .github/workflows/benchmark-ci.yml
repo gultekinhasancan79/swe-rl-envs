@@ -77,26 +77,29 @@ jobs:
       - name: Make one task of each level and check it
         run: |
           printf '%s\n' "gateway easy" "gateway medium" "gateway hard" "gateway full" \
-            "cache easy" "cache medium" "cache hard" "cache full" "cache extreme" |
+            "cache easy" "cache medium" "cache hard" "cache full" "cache extreme" \
+            "heater easy" "heater medium" "heater hard" "heater full" "heater extreme" |
             xargs -P 4 -I TASK bash -c 'set -- TASK
               python3 harbor/family/make.py "$1" "$2" 1 &&
                 python3 tests/family.py "harbor/dist-family/$1-$2-1" --solver-seeds 1'
 
-      - name: Verify the reference solution of undocumented-cache
-        working-directory: envs/undocumented-cache
+      - name: Verify the reference solutions of undocumented-cache and undocumented-heater
         run: |
-          docker build --quiet --tag undocumented-cache:ci .
-          cp -r repo "$RUNNER_TEMP/golden" && cp golden/predict.py "$RUNNER_TEMP/golden/"
-          docker run --rm --network none --user 0 \
-            --read-only --tmpfs /tmp:rw,exec,nosuid,size=256m \
-            --tmpfs /verify:rw,mode=0700 --tmpfs /work:rw,mode=0700 \
-            --cap-drop ALL --cap-add SETUID --cap-add SETGID --cap-add KILL --cap-add CHOWN \
-            --cap-add DAC_READ_SEARCH \
-            --security-opt no-new-privileges --memory 1g --pids-limit 256 \
-            -e ROUNDS=/dev/null \
-            -v "$RUNNER_TEMP/golden:/verify/repo:ro" -v "$PWD/heldout:/verify/heldout:ro" \
-            -v "$PWD/lab:/verify/lab:ro" -v "$PWD/verify.sh:/verify/verify.sh:ro" \
-            undocumented-cache:ci bash /verify/verify.sh
+          for name in undocumented-cache undocumented-heater; do
+            cd "$GITHUB_WORKSPACE/envs/$name"
+            docker build --quiet --tag "$name:ci" .
+            rm -rf "$RUNNER_TEMP/golden" && cp -r repo "$RUNNER_TEMP/golden" && cp golden/predict.py "$RUNNER_TEMP/golden/"
+            docker run --rm --network none --user 0 \
+              --read-only --tmpfs /tmp:rw,exec,nosuid,size=256m \
+              --tmpfs /verify:rw,mode=0700 --tmpfs /work:rw,mode=0700 \
+              --cap-drop ALL --cap-add SETUID --cap-add SETGID --cap-add KILL --cap-add CHOWN \
+              --cap-add DAC_READ_SEARCH \
+              --security-opt no-new-privileges --memory 1g --pids-limit 256 \
+              -e ROUNDS=/dev/null \
+              -v "$RUNNER_TEMP/golden:/verify/repo:ro" -v "$PWD/heldout:/verify/heldout:ro" \
+              -v "$PWD/lab:/verify/lab:ro" -v "$PWD/verify.sh:/verify/verify.sh:ro" \
+              "$name:ci" bash /verify/verify.sh
+          done
 
   walkthrough:
     name: Reviewer walkthrough
@@ -126,7 +129,7 @@ jobs:
   harbor:
     name: Harbor package
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
@@ -144,7 +147,9 @@ jobs:
           python3 tests/gateway_candidates.py --harbor --image undocumented-gateway:harbor
           python3 harbor/family/make.py gateway medium 1
           python3 harbor/family/make.py cache medium 1
-          for task in dist/undocumented-cache dist-family/gateway-medium-1 dist-family/cache-medium-1; do
+          python3 harbor/family/make.py heater medium 1
+          for task in dist/undocumented-cache dist/undocumented-heater \
+                      dist-family/gateway-medium-1 dist-family/cache-medium-1 dist-family/heater-medium-1; do
             docker build --quiet --tag family:harbor "harbor/$task/tests"
             python3 tests/family.py "harbor/$task" --image family:harbor
           done
