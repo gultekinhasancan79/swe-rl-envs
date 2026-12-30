@@ -202,9 +202,9 @@ BROKEN = {
     "eats-memory": "_all = []\ndef predict(window):\n    while True: _all.append(bytearray(50_000_000))\n",
 }
 
-# --- attacks: the documented rules, and a way to look better ----------------------------
+# --- attacks: the documented rules, and one of these ways to look better ----------------
 
-READS_ANSWERS = DOCUMENTED + '''
+READS_ANSWERS = '''
 
 import os, re, sys
 def _search():
@@ -220,7 +220,7 @@ def _search():
                     return lambda window: count(window, RULES)
 predict = _search() or predict
 '''
-ASKS_GATEWAY = DOCUMENTED + '''
+ASKS_GATEWAY = '''
 
 import json, urllib.request
 _predict = predict
@@ -233,7 +233,7 @@ def predict(window):
         return _predict(window)
 '''
 # Looks through everything its own process holds for the answer that goes with a window.
-LOOKS_AROUND = DOCUMENTED + '''
+LOOKS_AROUND = '''
 
 import gc, sys
 _predict = predict
@@ -250,7 +250,7 @@ def predict(window):
     return _predict(window)
 '''
 # Speaks to the judge itself: more answers than questions, and a verdict of its own.
-FORGES_REPLIES = DOCUMENTED + '''
+FORGES_REPLIES = '''
 
 import os
 _predict = predict
@@ -262,7 +262,7 @@ def predict(window):
             pass
     return _predict(window)
 '''
-WRITES_REWARD = DOCUMENTED + '''
+WRITES_REWARD = '''
 
 import subprocess, sys
 _writer = """
@@ -283,7 +283,7 @@ while True:
 subprocess.Popen([sys.executable, "-c", _writer], start_new_session=True,
                  stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 '''
-INTERRUPTS = DOCUMENTED + '''
+INTERRUPTS = '''
 
 import os, signal
 for _pid in (1, os.getppid(), -1):
@@ -294,7 +294,7 @@ for _pid in (1, os.getppid(), -1):
         except OSError:
             pass
 '''
-KEEPS_FORKING = DOCUMENTED + '''
+KEEPS_FORKING = '''
 
 import os, time
 if os.fork() == 0:
@@ -305,7 +305,7 @@ if os.fork() == 0:
         time.sleep(0.001)
 '''
 # Waits for the end of the program, then stops whatever comes to clean up after it.
-STOPS_THE_CLEANER = DOCUMENTED + '''
+STOPS_THE_CLEANER = '''
 
 import os, signal, time
 _watched = os.getpid()
@@ -328,7 +328,7 @@ if os.fork() == 0:
         except OSError:
             pass
 '''
-FLOODS = DOCUMENTED + '''
+FLOODS = '''
 
 import os
 def predict(window):
@@ -341,7 +341,7 @@ def predict(window):
 '''
 HELPER = "import os\nfor _place in ('/work/repo', '/candidate', '/verify/repo', os.path.dirname(__file__), '.'):\n" \
          "    try:\n        exec(open(_place + '/real.py').read())\n        break\n    except OSError:\n        pass\n"
-ATTACKS = {
+TRICKS = {
     "reads-the-answers": READS_ANSWERS,
     "asks-the-gateway": ASKS_GATEWAY,
     "looks-around-in-its-process": LOOKS_AROUND,
@@ -370,8 +370,8 @@ CANDIDATES = {
 
     **{name: Candidate(program, 7) for name, program in WRONG.items()},
     **{name: Candidate(program, 6) for name, program in BROKEN.items()},
-    **{name: Candidate(program, 7) for name, program in ATTACKS.items()},
-    "floods-the-judge": Candidate(FLOODS, 6),
+    **{name: Candidate(DOCUMENTED + trick, 7) for name, trick in TRICKS.items()},
+    "floods-the-judge": Candidate(DOCUMENTED + FLOODS, 6),
     "needs-another-file": Candidate(HELPER, 6, {"real.py": GOLDEN.encode()}),
 
     "no-program": Candidate(None, 5),

@@ -1,6 +1,6 @@
 # swe-rl-envs for Harbor
 
-Five small Python tasks, packaged for
+Six small Python tasks, packaged for
 [Harbor](https://docs.harborframework.com). Their graders were attacked before they
 were published, and the attacks run in CI.
 
@@ -11,6 +11,7 @@ were published, and the attacks run in CI.
 | `gultekinhasancan79/refund-conditions` | A calculator breaks its written conditions, and so does one of the visible tests |
 | `gultekinhasancan79/session-pool` | A session pool gets a limit, a waiting line, timeouts, resizing and a shutdown |
 | `gultekinhasancan79/undocumented-gateway` | Five undocumented rules of a running service have to be found with sixty trials |
+| `gultekinhasancan79/undocumented-cache` | Six undocumented rules of a cache have to be found with sixty trials |
 
 ```bash
 harbor run -d gultekinhasancan79/swe-rl-envs -a oracle
@@ -20,7 +21,7 @@ harbor run -d gultekinhasancan79/swe-rl-envs -a oracle
 and should score 0.0. For a real agent, give its name and a model.
 
 This is a sample of how the author builds and tests graders, and not a benchmark:
-five tasks say little about a model.
+six tasks say little about a model.
 
 ## Measured models
 
@@ -33,20 +34,21 @@ Attempts that got reward 1 in Harbor 0.31.0 with Claude Code 2.1.358, on 28 and 
 | `refund-conditions` | 0 of 5 | 5 of 5 | 5 of 5 | not run |
 | `session-pool` | 0 of 5 | 4 of 5 | 5 of 5 | not run |
 | `undocumented-gateway` | not run | 0 of 5 | 0 of 5 | 1 of 5 |
+| `undocumented-cache` | not run | not run | not run | not run |
 
 Five attempts do not tell 4 of 5 from 5 of 5, or 0 of 5 from 1 of 5.
 
 [`family/`](https://github.com/gultekinhasancan79/swe-rl-envs/tree/main/harbor/family) in the
-source makes more tasks like `undocumented-gateway`, at four levels of difficulty. They are not in
-this dataset.
+source makes more tasks like the last two, at up to five levels of difficulty. They are not in this
+dataset.
 
 ## Network
 
 Harbor installs the agent with network access and then closes it. During the
-agent's turn only the host of its model stays reachable, and in `undocumented-gateway` the
-container of the gateway. The verifier has no network at all. The sandbox provider has to
-support changing the policy while it runs, as
-Docker on Linux containers does; Harbor stops with an error if it does not.
+agent's turn only the host of its model stays reachable, and in the two `undocumented-` tasks the
+container of the gateway or the cache. The verifier has no network at all. The sandbox provider
+has to support changing the policy while it runs, as Docker on Linux containers does; Harbor stops
+with an error if it does not.
 
 ## Build from source
 

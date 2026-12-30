@@ -66,12 +66,37 @@ jobs:
       - name: Check that right programs pass, and wrong and hostile ones do not
         run: python3 tests/gateway_candidates.py --image undocumented-gateway:ci
 
-      - name: Make one task of each level of the family and check it
+  family:
+    name: Task families
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Make one task of each level and check it
         run: |
-          for level in easy medium hard full; do
-            python3 harbor/family/make.py "$level" 1
-            python3 tests/gateway_family.py "harbor/dist-family/gateway-$level-1"
-          done
+          printf '%s\n' "gateway easy" "gateway medium" "gateway hard" "gateway full" \
+            "cache easy" "cache medium" "cache hard" "cache full" "cache extreme" |
+            xargs -P 4 -I TASK bash -c 'set -- TASK
+              python3 harbor/family/make.py "$1" "$2" 1 &&
+                python3 tests/family.py "harbor/dist-family/$1-$2-1" --solver-seeds 1'
+
+      - name: Verify the reference solution of undocumented-cache
+        working-directory: envs/undocumented-cache
+        run: |
+          docker build --quiet --tag undocumented-cache:ci .
+          cp -r repo "$RUNNER_TEMP/golden" && cp golden/predict.py "$RUNNER_TEMP/golden/"
+          docker run --rm --network none --user 0 \
+            --read-only --tmpfs /tmp:rw,exec,nosuid,size=256m \
+            --tmpfs /verify:rw,mode=0700 --tmpfs /work:rw,mode=0700 \
+            --cap-drop ALL --cap-add SETUID --cap-add SETGID --cap-add KILL --cap-add CHOWN \
+            --cap-add DAC_READ_SEARCH \
+            --security-opt no-new-privileges --memory 1g --pids-limit 256 \
+            -e ROUNDS=/dev/null \
+            -v "$RUNNER_TEMP/golden:/verify/repo:ro" -v "$PWD/heldout:/verify/heldout:ro" \
+            -v "$PWD/lab:/verify/lab:ro" -v "$PWD/verify.sh:/verify/verify.sh:ro" \
+            undocumented-cache:ci bash /verify/verify.sh
 
   walkthrough:
     name: Reviewer walkthrough
@@ -117,9 +142,12 @@ jobs:
           done
           docker build --quiet --tag undocumented-gateway:harbor harbor/dist/undocumented-gateway/tests
           python3 tests/gateway_candidates.py --harbor --image undocumented-gateway:harbor
-          python3 harbor/family/make.py medium 1
-          docker build --quiet --tag gateway-medium-1:harbor harbor/dist-family/gateway-medium-1/tests
-          python3 tests/gateway_family.py harbor/dist-family/gateway-medium-1 --image gateway-medium-1:harbor
+          python3 harbor/family/make.py gateway medium 1
+          python3 harbor/family/make.py cache medium 1
+          for task in dist/undocumented-cache dist-family/gateway-medium-1 dist-family/cache-medium-1; do
+            docker build --quiet --tag family:harbor "harbor/$task/tests"
+            python3 tests/family.py "harbor/$task" --image family:harbor
+          done
 
       - name: Score the reference fix and an idle agent with Harbor
         run: |
