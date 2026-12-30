@@ -1,0 +1,222 @@
+{
+"printed": 32,
+"backlog": 1,
+"window": [
+{
+"at": 0,
+"pages": 20,
+"team": "blue",
+"rush": false
+},
+{
+"at": 20,
+"pages": 9,
+"team": "blue",
+"rush": false
+},
+{
+"at": 26,
+"pages": 15,
+"team": "blue",
+"rush": false
+},
+{
+"at": 48,
+"pages": 9,
+"team": "blue",
+"rush": false
+},
+{
+"at": 59,
+"pages": 6,
+"team": "blue",
+"rush": false
+},
+{
+"at": 67,
+"pages": 7,
+"team": "blue",
+"rush": true
+},
+{
+"at": 75,
+"pages": 10,
+"team": "blue",
+"rush": false
+},
+{
+"at": 84,
+"pages": 192,
+"team": "blue",
+"rush": false
+},
+{
+"at": 274,
+"pages": 19,
+"team": "green",
+"rush": false
+},
+{
+"at": 307,
+"pages": 17,
+"team": "green",
+"rush": false
+},
+{
+"at": 327,
+"pages": 21,
+"team": "green",
+"rush": false
+},
+{
+"at": 359,
+"pages": 22,
+"team": "green",
+"rush": false
+},
+{
+"at": 383,
+"pages": 13,
+"team": "green",
+"rush": false
+},
+{
+"at": 398,
+"pages": 9,
+"team": "green",
+"rush": false
+},
+{
+"at": 414,
+"pages": 19,
+"team": "green",
+"rush": false
+},
+{
+"at": 610,
+"pages": 20,
+"team": "green",
+"rush": false
+},
+{
+"at": 624,
+"pages": 18,
+"team": "green",
+"rush": false
+},
+{
+"at": 642,
+"pages": 140,
+"team": "green",
+"rush": false
+},
+{
+"at": 789,
+"pages": 14,
+"team": "blue",
+"rush": false
+},
+{
+"at": 797,
+"pages": 12,
+"team": "blue",
+"rush": false
+},
+{
+"at": 957,
+"pages": 14,
+"team": "red",
+"rush": false
+},
+{
+"at": 963,
+"pages": 14,
+"team": "red",
+"rush": false
+},
+{
+"at": 968,
+"pages": 120,
+"team": "red",
+"rush": false
+},
+{
+"at": 1138,
+"pages": 4,
+"team": "blue",
+"rush": false
+},
+{
+"at": 1143,
+"pages": 5,
+"team": "blue",
+"rush": false
+},
+{
+"at": 1151,
+"pages": 5,
+"team": "blue",
+"rush": false
+},
+{
+"at": 1154,
+"pages": 9,
+"team": "blue",
+"rush": false
+},
+{
+"at": 1365,
+"pages": 9,
+"team": "green",
+"rush": false
+},
+{
+"at": 1368,
+"pages": 14,
+"team": "green",
+"rush": false
+},
+{
+"at": 1372,
+"pages": 13,
+"team": "green",
+"rush": false
+},
+{
+"at": 1481,
+"pages": 10,
+"team": "red",
+"rush": false
+},
+{
+"at": 1485,
+"pages": 15,
+"team": "red",
+"rush": false
+},
+{
+"at": 1492,
+"pages": 11,
+"team": "red",
+"rush": false
+},
+{
+"at": 1500,
+"pages": 12,
+"team": "red",
+"rush": false
+},
+{
+"at": 1509,
+"pages": 13,
+"team": "red",
+"rush": false
+},
+{
+"at": 1514,
+"pages": 184,
+"team": "red",
+"rush": false
+}
+]
+}

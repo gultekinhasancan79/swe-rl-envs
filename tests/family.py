@@ -55,6 +55,15 @@ NEARLY = {
                   "share-of-an-older-period": (r"(at // \d+) - \d+, \[\]", lambda found: f"{found[1]} - 4, []")},
         "wary": {"wary-every-time": (r"cautious = [^\n]+", "cautious = started is not None")},
     },
+    "printer": {
+        "limit": {"half-the-limit": (r'(?<=job\["pages"\] <= )\d+', lambda found: str(int(found[0]) // 2))},
+        "hurry": {"rush-jobs-wait-as-long-as-others": (r"\(min\(longest, \d+\) if ", "(longest if ")},
+        "setup": {"every-job-takes-longer": (r'if team not in \(None, job\["team"\]\):', "if team is not None:")},
+        "rest": {"cools-down-although-it-paused": (r"in_a_row = 0 if free - stopped >= 5 else in_a_row", "pass")},
+        "crowd": {"longest-first": (r"job = min\(line,", "job = max(line,")},
+        "echo": {"work-of-this-period": (r"(?<=begun\.get\(free // )(\d+) - \d+, 0", lambda found: f"{found[1]}, 0"),
+                 "work-of-an-older-period": (r"(?<=begun\.get\(free // )(\d+) - \d+, 0", lambda found: f"{found[1]} - 4, 0")},
+    },
 }
 
 
