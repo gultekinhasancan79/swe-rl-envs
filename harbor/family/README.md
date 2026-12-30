@@ -17,6 +17,16 @@ The level says how many rules are missing: 2 in `easy`, 3 in `medium`, 4 in `har
 6 in `extreme`. The seed draws their numbers, the judge's windows and the examples. The same family,
 level and seed always give the same task.
 
+The windows and examples are always new, but there are only so many sets of numbers for the rules:
+
+| Level | Missing rules | `gateway` | `cache` | `heater` |
+| --- | ---: | ---: | ---: | ---: |
+| `easy` | 2 | 1,050 | 42 | 25 |
+| `medium` | 3 | 37,800 | 210 | 300 |
+| `hard` | 4 | 1,512,000 | 2,520 | 1,500 |
+| `full` | 5 | 81,648,000 | 30,240 | 81,000 |
+| `extreme` | 6 | - | 816,480 | 972,000 |
+
 This page does not say what the rules are. In the source repository, `golden/NOTES.md` of each
 environment does.
 
@@ -52,16 +62,18 @@ one attempt at each. A dash stands for "not run".
 - No model did better on a level with more missing rules than on one with fewer.
 - Five attempts tell 0 of 5 from 5 of 5. They do not tell 2 of 5 from either of them, or 1 of 5
   from 2 of 5.
-- Each attempt was at a task with other numbers, so a level's result is about the level and not
-  about one task. It cannot show how much one task differs from the next.
+- Each attempt was at another task, so a level's result is about the level and not about one task.
+  It cannot show how much one task differs from the next. Two of the `heater` tasks in `easy` have
+  the same numbers and differ in their windows.
 - Attempts took between 2 and 99 minutes. The agent's image had Claude Code installed already;
   otherwise the agent got what `make.py` makes. `measured.json` has the fingerprints of the tasks.
-- The verifiers of `cache` and `heater` were changed after some of the attempts. The present ones
-  find the same errors in all 95 programs from them.
+- The verifiers of `cache` and `heater` were changed after the attempts, and so were the windows they
+  ask about. All 105 programs were scored again with the present ones. No reward changed. The tables
+  give the present results.
 
-The rules do not all count the same. Groups passed, over all levels that have the rule:
+Each group of windows is about one rule. Groups passed, over all levels that have the rule:
 
-| Rule, in the order in which the levels add them | `claude-haiku-5-5` | `claude-sonnet-5-6` | `claude-opus-5-6` |
+| Group of rule, in the order in which the levels add them | `claude-haiku-5-5` | `claude-sonnet-5-6` | `claude-opus-5-6` |
 | --- | ---: | ---: | ---: |
 | `gateway` 1 | 14 of 15 | 9 of 10 | 15 of 15 |
 | `gateway` 2 | 8 of 15 | 6 of 10 | 15 of 15 |
@@ -78,9 +90,12 @@ The rules do not all count the same. Groups passed, over all levels that have th
 | `heater` 2 | 14 of 15 | 18 of 20 | 15 of 15 |
 | `heater` 3 | 5 of 10 | 17 of 20 | 15 of 15 |
 | `heater` 4 | 2 of 5 | 13 of 15 | 15 of 15 |
-| `heater` 5 | - | 3 of 10 | 9 of 10 |
+| `heater` 5 | - | 4 of 10 | 10 of 10 |
 | `heater` 6 | - | 1 of 5 | 3 of 5 |
 
+- A failed group does not always mean that its rule was not found: a wrong idea of another rule can
+  spoil it. Two attempts of `claude-sonnet-5-6` had the first two `heater` rules exactly right and
+  failed both groups.
 - What separates the models is the kind of rule and not only how many there are. The first four
   rules of `cache` are ordinary features of a cache, and the two larger models passed 144 of 150 of
   their groups. The last two are not, and one of them shows its effect only some time after its

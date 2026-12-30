@@ -12,6 +12,9 @@ from dataclasses import dataclass, replace
 CAP = 64  # KB
 CLIENTS = ("web", "app", "jobs")
 NAMES = ("large", "expire", "share", "loyal", "flip", "echo")
+# What a good program may be off by. One step also covers "more than" for "at least".
+STEPS = {"large": {"kb": 1}, "expire": {"ms": 1}, "share": {"pct": 2}, "loyal": {"rest": 1},
+         "flip": {"last": 1, "pct": 1}, "echo": {"share_pct": 1}}
 
 
 @dataclass(frozen=True)
@@ -121,3 +124,13 @@ def count(window: list[dict], rules: Rules) -> int:
 
 def without(rules: Rules, name: str) -> Rules:
     return replace(rules, **{name: None})
+
+
+def nearly(rules: Rules):
+    """The same rules with one number a little off, as (name of the rule, rules)."""
+    for name in NAMES:
+        rule = getattr(rules, name)
+        for number, step in STEPS.get(name, {}).items() if rule else ():
+            for off in (-step, step):
+                changed = replace(rule, **{number: getattr(rule, number) + off})
+                yield name, replace(rules, **{name: changed})

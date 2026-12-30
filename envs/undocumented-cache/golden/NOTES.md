@@ -41,6 +41,7 @@ agrees with it on every judge window.
 
 - Whether a large object pushes others out before it is turned away. The document rules that out
   for objects above 64 KB and says nothing about the others.
-- The 10 seconds in rule 4. A program in which loyal objects always stay passes in some of the generated tasks.
+- The 10 seconds in rule 4. A program in which loyal objects always stay makes no mistake here, and
+  passes most of the generated tasks as well.
 
 The task asks for good predictions and not for the wording of the rules, so such programs may pass.

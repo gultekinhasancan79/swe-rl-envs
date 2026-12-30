@@ -46,7 +46,7 @@ import traffic
 
 BAR = 20       # percent of the error that the documented rules make
 SECONDS = 60   # for all windows together, start of the program included
-DIGEST = "daa1915ef3cadd49362801ab7479fa14227e3109d93d4fb616af245ba96ff1f4"  # of the measured windows
+DIGEST = "867b3e740690fcb4eb2f8312afe50da3f6cb82b8e11610f9ccdd1577795cbaab"  # of the measured windows
 
 # Run as the candidate's user: prints every path that it can open.
 REACH = """

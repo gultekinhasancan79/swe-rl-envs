@@ -170,7 +170,8 @@ def fingerprint(task: Path) -> str:
     for part in ("instruction.md", "environment/repo", "environment/lab", "tests/lab",
                  "tests/heldout/judge.py", "tests/heldout/traffic.py"):
         path = task / part
-        for file in sorted(path.rglob("*")) if path.is_dir() else [path]:
+        # Not in the order of the paths themselves: Windows sorts those without regard to case.
+        for file in sorted(path.rglob("*"), key=lambda file: file.as_posix()) if path.is_dir() else [path]:
             if file.is_file():
                 content = hashlib.sha256(file.read_bytes()).hexdigest()
                 outer.update(f"{file.relative_to(task).as_posix()} {content}\n".encode())

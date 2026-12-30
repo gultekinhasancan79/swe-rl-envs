@@ -2,7 +2,8 @@
 
 Each maker below produces readings in which one of the hidden rules can matter. The makers
 do not look at the hidden numbers. ``pick`` does: it keeps a window only if the rule of its
-group makes a clear difference there, or none, and no other rule more than one reading.
+group makes a clear difference there, or none, and no other rule more than one reading, neither
+if it is left out nor if one of its numbers is a little off.
 
 ``draw()`` always gives the set on which the models were measured. Any other seed gives
 new windows for the same rules.
@@ -13,7 +14,7 @@ from __future__ import annotations
 from collections.abc import Callable
 import random
 
-from heater import DOCUMENTED, NAMES, count, without
+from heater import DOCUMENTED, NAMES, count, nearly, without
 from rules import RULES
 
 SEED = 20_261_231
@@ -140,7 +141,7 @@ def pick(rng, rules, name, active=ACTIVE, quiet=QUIET):
     """Windows for the group of one rule."""
     names = [other for other in MAKERS if getattr(rules, other)]
     on, off = [], []
-    for _ in range(40_000):
+    for _ in range(50_000):
         if len(on) >= active and len(off) >= quiet:
             return on + off
         window = MAKERS[name](rng)
@@ -154,6 +155,9 @@ def pick(rng, rules, name, active=ACTIVE, quiet=QUIET):
         if 0 < matters < LEAST or matters >= LEAST and len(on) >= active:
             continue
         if any(abs(true - count(window, without(rules, other))) > STRAY for other in names if other != name):
+            continue
+        # A small mistake in another rule must not cost this group either.
+        if any(abs(true - count(window, near)) > STRAY for other, near in nearly(rules) if other != name):
             continue
         (on if matters else off).append(window)
     raise RuntimeError(f"{name}: {len(on)} active and {len(off)} quiet windows")

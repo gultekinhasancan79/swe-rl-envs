@@ -21,15 +21,15 @@ python:  Python 3.12.13
     ok: predict.py is an ordinary Python file
 
 === [6] Predictions, out of process
-    ok: 240 whole numbers in 0.3 s
+    ok: 240 whole numbers in 0.4 s
 
 === [7] Every group good enough
-      ok   1-door error 0 of 938 = 0.00, exact 40 of 40
-      ok   2-spike error 0 of 565 = 0.00, exact 40 of 40
-      ok   3-tired error 0 of 1143 = 0.00, exact 40 of 40
-      ok   4-run error 0 of 699 = 0.00, exact 40 of 40
-      ok   5-wary error 0 of 1647 = 0.00, exact 40 of 40
-      ok   6-drop error 0 of 2491 = 0.00, exact 40 of 40
+      ok   1-door error 0 of 896 = 0.00, exact 40 of 40
+      ok   2-spike error 0 of 591 = 0.00, exact 40 of 40
+      ok   3-tired error 0 of 957 = 0.00, exact 40 of 40
+      ok   4-run error 0 of 839 = 0.00, exact 40 of 40
+      ok   5-wary error 0 of 1342 = 0.00, exact 40 of 40
+      ok   6-drop error 0 of 2629 = 0.00, exact 40 of 40
     ok: every group is within 20% of the documented rules' error
 
 === summary

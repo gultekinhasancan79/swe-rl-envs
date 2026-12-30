@@ -37,5 +37,9 @@ agrees with it on every judge window.
 
 ## What it does not notice
 
-Whether the caution of rule 6 ends again. A program in which it lasts from the first time on
-passes. The task asks for good predictions and not for the wording of the rules.
+- Whether the caution of rule 6 ends again. A program in which it lasts from the first time on
+  passes.
+- How many readings a period of rule 5 needs. A minimum of 1 or 10 gives the same results as 5.
+- How close "nearly the same" is in rule 4. Half a degree passes in place of 4.0 degrees.
+
+The task asks for good predictions and not for the wording of the rules, so such programs may pass.

@@ -21,15 +21,15 @@ python:  Python 3.12.13
     ok: predict.py is an ordinary Python file
 
 === [6] Predictions, out of process
-    ok: 240 whole numbers in 0.5 s
+    ok: 240 whole numbers in 0.3 s
 
 === [7] Every group good enough
       ok   1-echo error 0 of 1277 = 0.00, exact 40 of 40
       ok   2-expire error 0 of 538 = 0.00, exact 40 of 40
       ok   3-share error 0 of 521 = 0.00, exact 40 of 40
-      ok   4-loyal error 0 of 364 = 0.00, exact 40 of 40
-      ok   5-flip error 0 of 390 = 0.00, exact 40 of 40
-      ok   6-large error 0 of 367 = 0.00, exact 40 of 40
+      ok   4-loyal error 0 of 391 = 0.00, exact 40 of 40
+      ok   5-flip error 0 of 362 = 0.00, exact 40 of 40
+      ok   6-large error 0 of 376 = 0.00, exact 40 of 40
     ok: every group is within 20% of the documented rules' error
 
 === summary
