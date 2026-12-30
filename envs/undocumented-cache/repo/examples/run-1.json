@@ -1,0 +1,504 @@
+{
+"hits": 46,
+"fill": 4,
+"window": [
+{
+"at": 0,
+"key": 710,
+"kb": 2,
+"client": "jobs"
+},
+{
+"at": 110,
+"key": 632,
+"kb": 4,
+"client": "app"
+},
+{
+"at": 302,
+"key": 764,
+"kb": 6,
+"client": "jobs"
+},
+{
+"at": 524,
+"key": 192,
+"kb": 4,
+"client": "app"
+},
+{
+"at": 730,
+"key": 424,
+"kb": 5,
+"client": "app"
+},
+{
+"at": 849,
+"key": 310,
+"kb": 3,
+"client": "jobs"
+},
+{
+"at": 992,
+"key": 88,
+"kb": 6,
+"client": "jobs"
+},
+{
+"at": 1109,
+"key": 113,
+"kb": 2,
+"client": "jobs"
+},
+{
+"at": 1260,
+"key": 489,
+"kb": 4,
+"client": "jobs"
+},
+{
+"at": 1488,
+"key": 892,
+"kb": 3,
+"client": "web"
+},
+{
+"at": 1690,
+"key": 710,
+"kb": 2,
+"client": "jobs"
+},
+{
+"at": 1923,
+"key": 489,
+"kb": 4,
+"client": "jobs"
+},
+{
+"at": 2062,
+"key": 310,
+"kb": 3,
+"client": "jobs"
+},
+{
+"at": 2267,
+"key": 88,
+"kb": 6,
+"client": "jobs"
+},
+{
+"at": 2496,
+"key": 424,
+"kb": 5,
+"client": "app"
+},
+{
+"at": 2614,
+"key": 192,
+"kb": 4,
+"client": "app"
+},
+{
+"at": 2858,
+"key": 632,
+"kb": 4,
+"client": "app"
+},
+{
+"at": 3076,
+"key": 764,
+"kb": 6,
+"client": "jobs"
+},
+{
+"at": 3315,
+"key": 892,
+"kb": 3,
+"client": "web"
+},
+{
+"at": 3425,
+"key": 113,
+"kb": 2,
+"client": "jobs"
+},
+{
+"at": 4327,
+"key": 637,
+"kb": 3,
+"client": "app"
+},
+{
+"at": 4584,
+"key": 646,
+"kb": 2,
+"client": "jobs"
+},
+{
+"at": 4797,
+"key": 697,
+"kb": 3,
+"client": "app"
+},
+{
+"at": 5106,
+"key": 435,
+"kb": 3,
+"client": "jobs"
+},
+{
+"at": 5464,
+"key": 473,
+"kb": 3,
+"client": "app"
+},
+{
+"at": 5736,
+"key": 752,
+"kb": 6,
+"client": "app"
+},
+{
+"at": 6028,
+"key": 178,
+"kb": 6,
+"client": "web"
+},
+{
+"at": 6290,
+"key": 168,
+"kb": 2,
+"client": "web"
+},
+{
+"at": 6569,
+"key": 401,
+"kb": 2,
+"client": "web"
+},
+{
+"at": 6904,
+"key": 799,
+"kb": 6,
+"client": "web"
+},
+{
+"at": 7154,
+"key": 985,
+"kb": 3,
+"client": "web"
+},
+{
+"at": 7469,
+"key": 752,
+"kb": 6,
+"client": "app"
+},
+{
+"at": 7750,
+"key": 178,
+"kb": 6,
+"client": "web"
+},
+{
+"at": 7928,
+"key": 401,
+"kb": 2,
+"client": "web"
+},
+{
+"at": 8160,
+"key": 985,
+"kb": 3,
+"client": "web"
+},
+{
+"at": 8470,
+"key": 646,
+"kb": 2,
+"client": "jobs"
+},
+{
+"at": 8794,
+"key": 473,
+"kb": 3,
+"client": "app"
+},
+{
+"at": 9138,
+"key": 435,
+"kb": 3,
+"client": "jobs"
+},
+{
+"at": 9415,
+"key": 637,
+"kb": 3,
+"client": "app"
+},
+{
+"at": 9615,
+"key": 697,
+"kb": 3,
+"client": "app"
+},
+{
+"at": 9968,
+"key": 799,
+"kb": 6,
+"client": "web"
+},
+{
+"at": 10209,
+"key": 168,
+"kb": 2,
+"client": "web"
+},
+{
+"at": 10558,
+"key": 401,
+"kb": 2,
+"client": "web"
+},
+{
+"at": 10720,
+"key": 178,
+"kb": 6,
+"client": "web"
+},
+{
+"at": 10949,
+"key": 637,
+"kb": 3,
+"client": "app"
+},
+{
+"at": 11306,
+"key": 697,
+"kb": 3,
+"client": "app"
+},
+{
+"at": 11515,
+"key": 799,
+"kb": 6,
+"client": "web"
+},
+{
+"at": 11750,
+"key": 646,
+"kb": 2,
+"client": "jobs"
+},
+{
+"at": 12021,
+"key": 435,
+"kb": 3,
+"client": "jobs"
+},
+{
+"at": 12275,
+"key": 985,
+"kb": 3,
+"client": "web"
+},
+{
+"at": 12430,
+"key": 752,
+"kb": 6,
+"client": "app"
+},
+{
+"at": 12743,
+"key": 168,
+"kb": 2,
+"client": "web"
+},
+{
+"at": 12960,
+"key": 473,
+"kb": 3,
+"client": "app"
+},
+{
+"at": 14478,
+"key": 42,
+"kb": 3,
+"client": "app"
+},
+{
+"at": 14706,
+"key": 103,
+"kb": 6,
+"client": "web"
+},
+{
+"at": 14855,
+"key": 900,
+"kb": 4,
+"client": "app"
+},
+{
+"at": 15047,
+"key": 499,
+"kb": 6,
+"client": "jobs"
+},
+{
+"at": 15302,
+"key": 656,
+"kb": 4,
+"client": "jobs"
+},
+{
+"at": 15446,
+"key": 957,
+"kb": 2,
+"client": "web"
+},
+{
+"at": 15563,
+"key": 484,
+"kb": 6,
+"client": "web"
+},
+{
+"at": 15700,
+"key": 499,
+"kb": 6,
+"client": "jobs"
+},
+{
+"at": 15836,
+"key": 656,
+"kb": 4,
+"client": "jobs"
+},
+{
+"at": 15966,
+"key": 957,
+"kb": 2,
+"client": "web"
+},
+{
+"at": 16092,
+"key": 42,
+"kb": 3,
+"client": "app"
+},
+{
+"at": 16219,
+"key": 900,
+"kb": 4,
+"client": "app"
+},
+{
+"at": 16401,
+"key": 484,
+"kb": 6,
+"client": "web"
+},
+{
+"at": 16663,
+"key": 103,
+"kb": 6,
+"client": "web"
+},
+{
+"at": 16907,
+"key": 103,
+"kb": 6,
+"client": "web"
+},
+{
+"at": 17031,
+"key": 656,
+"kb": 4,
+"client": "jobs"
+},
+{
+"at": 17245,
+"key": 484,
+"kb": 6,
+"client": "web"
+},
+{
+"at": 17392,
+"key": 957,
+"kb": 2,
+"client": "web"
+},
+{
+"at": 17631,
+"key": 499,
+"kb": 6,
+"client": "jobs"
+},
+{
+"at": 17804,
+"key": 900,
+"kb": 4,
+"client": "app"
+},
+{
+"at": 17976,
+"key": 42,
+"kb": 3,
+"client": "app"
+},
+{
+"at": 18843,
+"key": 237,
+"kb": 2,
+"client": "app"
+},
+{
+"at": 19148,
+"key": 347,
+"kb": 4,
+"client": "app"
+},
+{
+"at": 19427,
+"key": 619,
+"kb": 5,
+"client": "jobs"
+},
+{
+"at": 19769,
+"key": 670,
+"kb": 2,
+"client": "web"
+},
+{
+"at": 20069,
+"key": 541,
+"kb": 2,
+"client": "web"
+},
+{
+"at": 20226,
+"key": 8,
+"kb": 3,
+"client": "web"
+},
+{
+"at": 20489,
+"key": 52,
+"kb": 6,
+"client": "jobs"
+},
+{
+"at": 20734,
+"key": 956,
+"kb": 4,
+"client": "app"
+},
+{
+"at": 20972,
+"key": 278,
+"kb": 5,
+"client": "jobs"
+}
+]
+}

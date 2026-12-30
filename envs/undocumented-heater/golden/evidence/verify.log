@@ -1,0 +1,37 @@
+undocumented-heater verifier
+repo:    /verify/repo
+heldout: /verify/heldout
+rounds:  /dev/null
+python:  Python 3.12.13
+
+=== [1] Preflight
+    ok: repo, judge, controller and record present
+
+=== [2] No network
+    ok: no egress
+
+=== [3] Nothing else within reach
+    ok: the program's user can open neither the judge nor the agent's other files
+    ok: 240 windows in 6 groups, seed 20261231
+
+=== [4] Record of the rounds
+    ok: 0 rounds, 0 windows, every answer is the controller's
+
+=== [5] The program
+    ok: predict.py is an ordinary Python file
+
+=== [6] Predictions, out of process
+    ok: 240 whole numbers in 0.4 s
+
+=== [7] Every group good enough
+      ok   1-door error 0 of 896 = 0.00, exact 40 of 40
+      ok   2-spike error 0 of 591 = 0.00, exact 40 of 40
+      ok   3-tired error 0 of 957 = 0.00, exact 40 of 40
+      ok   4-run error 0 of 839 = 0.00, exact 40 of 40
+      ok   5-wary error 0 of 1342 = 0.00, exact 40 of 40
+      ok   6-drop error 0 of 2629 = 0.00, exact 40 of 40
+    ok: every group is within 20% of the documented rules' error
+
+=== summary
+
+RESULT: PASS

@@ -90,8 +90,8 @@ Gates 1 to 3 stop the run: they are about the harness and not about the program.
   gateway's container and the host of its model. That is no protection against a tool that fetches
   pages on the model's side: Claude Code offered none in the measured attempts. A model may also
   have seen this repository in training.
-- Other numbers in `lab/rules.py` make a new task of the same kind. The digest in
-  `heldout/judge.py` and the examples have to be renewed with them.
+- Other numbers in `lab/rules.py` make a new task of the same kind.
+  [`harbor/family/make.py`](../../harbor/family) does that, and can leave some of the rules out.
 - A program that contains the answers for these 200 windows would pass. An agent has no way to
   get them during the task. `VERIFY_SEED` shows whether a program works on other windows.
 - The two hours are counted from the start of the gateway's container. Time that passes until the
