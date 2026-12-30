@@ -5,8 +5,8 @@
     python harbor/family/make.py cache hard 1
     harbor run -p harbor/dist-family -a oracle
 
-``undocumented-gateway``, ``undocumented-cache``, ``undocumented-heater`` and
-``undocumented-printer`` stay the only sources. A task of a family
+``undocumented-gateway``, ``undocumented-cache``, ``undocumented-heater``, ``undocumented-printer``
+and ``undocumented-garage`` stay the only sources. A task of a family
 is such a package with fewer hidden rules, or as many with other numbers. The level says
 which rules there are, and the seed draws their numbers, the judge's windows and the examples.
 The same family, level and seed always give the same task. Needs Python 3.10+ and Git.
@@ -38,10 +38,11 @@ ORDER = {
     "cache": ("large", "expire", "share", "loyal", "flip", "echo"),
     "heater": ("door", "run", "drop", "spike", "tired", "wary"),
     "printer": ("limit", "hurry", "setup", "rest", "crowd", "echo"),
+    "garage": ("long", "size", "keep", "exit", "clean", "echo"),
 }
 # What the service says about a window: a count, and a second number.
 FIELDS = {"gateway": ("accepted", "health"), "cache": ("hits", "fill"), "heater": ("on", "last"),
-          "printer": ("printed", "backlog")}
+          "printer": ("printed", "backlog"), "garage": ("parked", "level")}
 LEVELS = {"easy": 2, "medium": 3, "hard": 4, "full": 5, "extreme": 6}  # how many rules
 WORDS = {2: "two", 3: "three", 4: "four", 5: "five", 6: "six"}
 
@@ -111,6 +112,23 @@ def printer_reference(path: Path, rules) -> None:
     if echo:
         change(path, ("begun[free // 120] = begun.get(free // 120, 0)",
                       f"begun[free // {echo.period}] = begun.get(free // {echo.period}, 0)"))
+
+
+def garage_reference(path: Path, rules) -> None:
+    long, size, keep, exit, clean, echo = (getattr(rules, name) for name in ORDER["garage"])
+    change(
+        path,
+        ("stay > 300:", f"stay > {long.min}:"),
+        ('vehicle["member"] else 4)', f'vehicle["member"] else {keep.spaces if keep else 0})'),
+        ('2 if kind == "van" else 1', f'{size.spaces} if kind == "{size.kind}" else 1'),
+        ("gone + 2) <= at", f"gone + {exit.min if exit else 0}) <= at"),
+        ("max(wants, gone + 2)", f"max(wants, gone + {exit.min if exit else 0})"),
+        ("if stayed >= 150:", f"if stayed >= {clean.stay}:" if clean else "if False:"),
+        ("gone + 20, spaces", f"gone + {clean.min if clean else 0}, spaces"),
+        ("entered.get(at // 90 - 2, [])", f"entered.get(at // {echo.period} - {echo.delay}, [])" if echo else "[]"),
+        ("len(before) * 70:", f"len(before) * {echo.pct if echo else 0}:"),
+        ("needs += 1\n", f"needs += {echo.more if echo else 0}\n"),
+        ("entered.setdefault(at // 90,", f"entered.setdefault(at // {echo.period if echo else 90},"))
 
 
 def load_solver(family: str):
@@ -258,7 +276,7 @@ def make(family: str, level: str, seed: int, out: Path = OUT) -> Path:
            (f"Find {before} undocumented rules", f"Find {word} undocumented rules"))
     solution = task / "solution/files/predict.py"
     {"gateway": gateway_reference, "cache": cache_reference, "heater": heater_reference,
-     "printer": printer_reference}[family](solution, rules)
+     "printer": printer_reference, "garage": garage_reference}[family](solution, rules)
     # The comments give the numbers of the shipped task.
     text = re.sub(r"\n +#[^\n]*|  +# [^\n]*", "", solution.read_text(encoding="utf-8"))
     solution.write_text(text, encoding="utf-8", newline="\n")

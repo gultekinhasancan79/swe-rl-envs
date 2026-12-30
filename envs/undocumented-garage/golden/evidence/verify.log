@@ -1,0 +1,37 @@
+undocumented-garage verifier
+repo:    /verify/repo
+heldout: /verify/heldout
+rounds:  /dev/null
+python:  Python 3.12.13
+
+=== [1] Preflight
+    ok: repo, judge, garage and record present
+
+=== [2] No network
+    ok: no egress
+
+=== [3] Nothing else within reach
+    ok: the program's user can open neither the judge nor the agent's other files
+    ok: 240 windows in 6 groups, seed 20270102
+
+=== [4] Record of the rounds
+    ok: 0 rounds, 0 windows, every answer is the garage's
+
+=== [5] The program
+    ok: predict.py is an ordinary Python file
+
+=== [6] Predictions, out of process
+    ok: 240 whole numbers in 0.3 s
+
+=== [7] Every group good enough
+      ok   1-keep error 0 of 285 = 0.00, exact 40 of 40
+      ok   2-echo error 0 of 453 = 0.00, exact 40 of 40
+      ok   3-exit error 0 of 1047 = 0.00, exact 40 of 40
+      ok   4-clean error 0 of 278 = 0.00, exact 40 of 40
+      ok   5-long error 0 of 381 = 0.00, exact 40 of 40
+      ok   6-size error 0 of 450 = 0.00, exact 40 of 40
+    ok: every group is within 20% of the documented rules' error
+
+=== summary
+
+RESULT: PASS

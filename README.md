@@ -88,6 +88,7 @@ These environments make those failure modes observable while keeping the evaluat
 | [`undocumented-cache`](envs/undocumented-cache) | The same kind of experiment: six undocumented rules of a cache | 8 examples | 240 windows | 7 |
 | [`undocumented-heater`](envs/undocumented-heater) | The same kind of experiment: six undocumented rules of a heater's controller | 8 examples | 240 windows | 7 |
 | [`undocumented-printer`](envs/undocumented-printer) | The same kind of experiment: six undocumented rules of a print queue | 8 examples | 240 windows | 7 |
+| [`undocumented-garage`](envs/undocumented-garage) | The same kind of experiment: six undocumented rules of a parking garage | 8 examples | 240 windows | 7 |
 
 ### `runlog-rollup`
 
@@ -121,7 +122,11 @@ The same kind of experiment on the controller of a heater. The agent sends tempe
 
 The same kind of experiment on a print queue. The agent sends jobs and learns how many of them were printed, but not which ones. Most of the rules act through the time that jobs have to wait, and one shows its effect only some minutes after its cause.
 
-[`harbor/family`](harbor/family) makes more tasks of these four kinds, with two to six missing rules and other numbers. The number of rules works as a dial for the difficulty.
+### `undocumented-garage`
+
+The same kind of experiment on a parking garage. The agent sends vehicles and learns how many of them were let in. Four of the six rules never turn a vehicle away themselves: they change how many spaces are free.
+
+[`harbor/family`](harbor/family) makes more tasks of these five kinds, with two to six missing rules and other numbers. The number of rules works as a dial for the difficulty.
 
 ## Measured Models
 
@@ -140,7 +145,7 @@ Attempts that got reward 1 in Harbor 0.31.0 with Claude Code 2.1.358, on 28 and 
 - In `session-pool`, the older model broke basic rules in every attempt. The one failed attempt of `claude-haiku-5-5` counted a session as used although its caller had been cancelled before getting it, which rule 10 excludes.
 - In `undocumented-gateway`, one attempt of `claude-opus-5-6` found all five rules. Counted by rule, the 25 chances of each model gave 6, 8 and 17 passes.
 
-Generated tasks of the [four families](harbor/family), on 30 December 2026, five different tasks a level and one attempt at each:
+Generated tasks of the [five families](harbor/family), on 30 December 2026, five different tasks a level and one attempt at each:
 
 | Family | Level | Missing rules | `claude-haiku-5-5` | `claude-sonnet-5-6` | `claude-opus-5-6` |
 | --- | --- | ---: | ---: | ---: | ---: |
@@ -163,6 +168,11 @@ Generated tasks of the [four families](harbor/family), on 30 December 2026, five
 | | `hard` | 4 | 0 of 5 | 5 of 5 | 5 of 5 |
 | | `full` | 5 | not run | 4 of 5 | 5 of 5 |
 | | `extreme` | 6 | not run | 0 of 5 | 3 of 5 |
+| `garage` | `easy` | 2 | 5 of 5 | not run | not run |
+| | `medium` | 3 | 5 of 5 | 5 of 5 | not run |
+| | `hard` | 4 | 2 of 5 | 5 of 5 | 5 of 5 |
+| | `full` | 5 | not run | 5 of 5 | 5 of 5 |
+| | `extreme` | 6 | not run | 0 of 5 | 2 of 5 |
 
 Five attempts are enough to tell 0 of 5 from 5 of 5. They are not enough to tell 4 of 5 from 5 of 5, or 0 of 5 from 1 of 5. `refund-conditions` and `session-pool` separate the older model from the newer ones and do not rank the newer ones. `undocumented-gateway` is hard for all three models it was tried on; only its count by rule sets `claude-opus-5-6` apart. The families rank the three newer models. In `cache`, each of them stops at another number of missing rules.
 
@@ -248,7 +258,7 @@ In `refund-conditions`, gates 7 and 9 leave out the one visible test that `task.
 
 `verify.sh` runs gates 1–6 without executing candidate code, then hands over to `heldout/supervisor.py` for the rest.
 
-`undocumented-gateway`, `undocumented-cache`, `undocumented-heater` and `undocumented-printer` have no test suites to run. Their [seven gates](envs/undocumented-gateway/README.md#how-the-judge-works) keep the answers out of reach, check that the agent kept to its trials, and compare its predictions with the gateway.
+`undocumented-gateway`, `undocumented-cache`, `undocumented-heater`, `undocumented-printer` and `undocumented-garage` have no test suites to run. Their [seven gates](envs/undocumented-gateway/README.md#how-the-judge-works) keep the answers out of reach, check that the agent kept to its trials, and compare its predictions with the gateway.
 
 ## Evidence
 
