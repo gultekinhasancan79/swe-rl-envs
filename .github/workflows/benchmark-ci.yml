@@ -79,14 +79,15 @@ jobs:
           printf '%s\n' "gateway easy" "gateway medium" "gateway hard" "gateway full" \
             "cache easy" "cache medium" "cache hard" "cache full" "cache extreme" \
             "heater easy" "heater medium" "heater hard" "heater full" "heater extreme" \
-            "printer easy" "printer medium" "printer hard" "printer full" "printer extreme" |
+            "printer easy" "printer medium" "printer hard" "printer full" "printer extreme" \
+            "garage easy" "garage medium" "garage hard" "garage full" "garage extreme" |
             xargs -P 4 -I TASK bash -c 'set -- TASK
               python3 harbor/family/make.py "$1" "$2" 1 &&
                 python3 tests/family.py "harbor/dist-family/$1-$2-1" --solver-seeds 1'
 
-      - name: Verify the reference solutions of the last three environments
+      - name: Verify the reference solutions of the last four environments
         run: |
-          for name in undocumented-cache undocumented-heater undocumented-printer; do
+          for name in undocumented-cache undocumented-heater undocumented-printer undocumented-garage; do
             cd "$GITHUB_WORKSPACE/envs/$name"
             docker build --quiet --tag "$name:ci" .
             rm -rf "$RUNNER_TEMP/golden" && cp -r repo "$RUNNER_TEMP/golden" && cp golden/predict.py "$RUNNER_TEMP/golden/"
@@ -164,11 +165,12 @@ jobs:
       - name: Build the Harbor packages
         run: |
           python3 harbor/build.py
-          for family in gateway cache heater printer; do python3 harbor/family/make.py "$family" medium 1; done
+          for family in gateway cache heater printer garage; do python3 harbor/family/make.py "$family" medium 1; done
 
       - name: Check that attacks on the Harbor verifiers are rejected
         run: |
           for task in dist/undocumented-cache dist/undocumented-heater dist/undocumented-printer \
+                      dist/undocumented-garage dist-family/garage-medium-1 \
                       dist-family/gateway-medium-1 dist-family/cache-medium-1 \
                       dist-family/heater-medium-1 dist-family/printer-medium-1; do
             docker build --quiet --tag family:harbor "harbor/$task/tests"

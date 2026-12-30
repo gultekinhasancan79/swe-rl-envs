@@ -1,0 +1,324 @@
+{
+"parked": 53,
+"level": 0,
+"window": [
+{
+"at": 29,
+"stay": 27,
+"kind": "bike",
+"member": false
+},
+{
+"at": 54,
+"stay": 17,
+"kind": "bike",
+"member": false
+},
+{
+"at": 83,
+"stay": 114,
+"kind": "van",
+"member": false
+},
+{
+"at": 109,
+"stay": 73,
+"kind": "bike",
+"member": false
+},
+{
+"at": 128,
+"stay": 67,
+"kind": "van",
+"member": true
+},
+{
+"at": 166,
+"stay": 79,
+"kind": "car",
+"member": false
+},
+{
+"at": 228,
+"stay": 122,
+"kind": "car",
+"member": true
+},
+{
+"at": 255,
+"stay": 80,
+"kind": "car",
+"member": false
+},
+{
+"at": 291,
+"stay": 10,
+"kind": "van",
+"member": true
+},
+{
+"at": 315,
+"stay": 134,
+"kind": "van",
+"member": false
+},
+{
+"at": 353,
+"stay": 102,
+"kind": "car",
+"member": true
+},
+{
+"at": 413,
+"stay": 34,
+"kind": "bike",
+"member": true
+},
+{
+"at": 439,
+"stay": 70,
+"kind": "car",
+"member": true
+},
+{
+"at": 474,
+"stay": 75,
+"kind": "bike",
+"member": true
+},
+{
+"at": 493,
+"stay": 12,
+"kind": "car",
+"member": true
+},
+{
+"at": 510,
+"stay": 107,
+"kind": "car",
+"member": false
+},
+{
+"at": 525,
+"stay": 155,
+"kind": "van",
+"member": false
+},
+{
+"at": 539,
+"stay": 84,
+"kind": "van",
+"member": false
+},
+{
+"at": 560,
+"stay": 73,
+"kind": "bike",
+"member": true
+},
+{
+"at": 611,
+"stay": 24,
+"kind": "bike",
+"member": false
+},
+{
+"at": 627,
+"stay": 138,
+"kind": "car",
+"member": false
+},
+{
+"at": 655,
+"stay": 129,
+"kind": "car",
+"member": true
+},
+{
+"at": 695,
+"stay": 58,
+"kind": "van",
+"member": false
+},
+{
+"at": 711,
+"stay": 115,
+"kind": "van",
+"member": false
+},
+{
+"at": 724,
+"stay": 66,
+"kind": "car",
+"member": true
+},
+{
+"at": 738,
+"stay": 43,
+"kind": "van",
+"member": true
+},
+{
+"at": 765,
+"stay": 47,
+"kind": "car",
+"member": false
+},
+{
+"at": 786,
+"stay": 132,
+"kind": "van",
+"member": true
+},
+{
+"at": 805,
+"stay": 50,
+"kind": "van",
+"member": true
+},
+{
+"at": 821,
+"stay": 152,
+"kind": "van",
+"member": false
+},
+{
+"at": 833,
+"stay": 35,
+"kind": "car",
+"member": true
+},
+{
+"at": 845,
+"stay": 27,
+"kind": "van",
+"member": false
+},
+{
+"at": 855,
+"stay": 156,
+"kind": "car",
+"member": true
+},
+{
+"at": 872,
+"stay": 157,
+"kind": "van",
+"member": false
+},
+{
+"at": 888,
+"stay": 79,
+"kind": "van",
+"member": false
+},
+{
+"at": 908,
+"stay": 135,
+"kind": "van",
+"member": false
+},
+{
+"at": 940,
+"stay": 96,
+"kind": "bike",
+"member": false
+},
+{
+"at": 952,
+"stay": 147,
+"kind": "bike",
+"member": false
+},
+{
+"at": 982,
+"stay": 83,
+"kind": "car",
+"member": true
+},
+{
+"at": 1010,
+"stay": 114,
+"kind": "car",
+"member": false
+},
+{
+"at": 1036,
+"stay": 53,
+"kind": "van",
+"member": false
+},
+{
+"at": 1063,
+"stay": 129,
+"kind": "bike",
+"member": true
+},
+{
+"at": 1082,
+"stay": 13,
+"kind": "bike",
+"member": false
+},
+{
+"at": 1127,
+"stay": 164,
+"kind": "van",
+"member": false
+},
+{
+"at": 1147,
+"stay": 163,
+"kind": "bike",
+"member": false
+},
+{
+"at": 1209,
+"stay": 62,
+"kind": "car",
+"member": false
+},
+{
+"at": 1221,
+"stay": 155,
+"kind": "bike",
+"member": true
+},
+{
+"at": 1244,
+"stay": 100,
+"kind": "car",
+"member": false
+},
+{
+"at": 1274,
+"stay": 20,
+"kind": "car",
+"member": false
+},
+{
+"at": 1331,
+"stay": 156,
+"kind": "bike",
+"member": true
+},
+{
+"at": 1378,
+"stay": 101,
+"kind": "car",
+"member": true
+},
+{
+"at": 1392,
+"stay": 15,
+"kind": "bike",
+"member": true
+},
+{
+"at": 1438,
+"stay": 138,
+"kind": "van",
+"member": true
+}
+]
+}

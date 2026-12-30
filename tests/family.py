@@ -64,6 +64,17 @@ NEARLY = {
         "echo": {"work-of-this-period": (r"(?<=begun\.get\(free // )(\d+) - \d+, 0", lambda found: f"{found[1]}, 0"),
                  "work-of-an-older-period": (r"(?<=begun\.get\(free // )(\d+) - \d+, 0", lambda found: f"{found[1]} - 4, 0")},
     },
+    "garage": {
+        "long": {"half-the-stay": (r"(?<=stay > )\d+(?=:)", lambda found: str(int(found[0]) // 2))},
+        "keep": {"nobody-gets-the-last-spaces": (r'0 if vehicle\["member"\] else ', "")},
+        "size": {"every-kind-takes-more": (r'(\d+) if kind == "\w+" else 1', lambda found: found[1])},
+        "exit": {"nobody-waits-for-another": (r"max\(inside\[0\]\[0\], gone \+ (\d+)\)([\s\S]*?)max\(wants, gone \+ \d+\)",
+                                              lambda found: f"inside[0][0] + {found[1]}{found[2]}wants + {found[1]}")},
+        "clean": {"every-space-is-cleaned": (r"if stayed >= \d+:", "if True:")},
+        "echo": {"this-period": (r"(?<=entered\.get\(at // )(\d+) - \d+", lambda found: found[1]),
+                 "an-older-period": (r"(?<=entered\.get\(at // )(\d+) - \d+", lambda found: f"{found[1]} - 4"),
+                 "every-kind-takes-more-then": (r"before\.count\(kind\)", "max(map(before.count, before))")},
+    },
 }
 
 

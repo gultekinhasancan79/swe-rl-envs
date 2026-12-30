@@ -2,8 +2,9 @@
 
 Generated tasks of the kind of [`undocumented-gateway`](https://github.com/gultekinhasancan79/swe-rl-envs/tree/main/envs/undocumented-gateway),
 [`undocumented-cache`](https://github.com/gultekinhasancan79/swe-rl-envs/tree/main/envs/undocumented-cache),
-[`undocumented-heater`](https://github.com/gultekinhasancan79/swe-rl-envs/tree/main/envs/undocumented-heater)
-and [`undocumented-printer`](https://github.com/gultekinhasancan79/swe-rl-envs/tree/main/envs/undocumented-printer).
+[`undocumented-heater`](https://github.com/gultekinhasancan79/swe-rl-envs/tree/main/envs/undocumented-heater),
+[`undocumented-printer`](https://github.com/gultekinhasancan79/swe-rl-envs/tree/main/envs/undocumented-printer)
+and [`undocumented-garage`](https://github.com/gultekinhasancan79/swe-rl-envs/tree/main/envs/undocumented-garage).
 A service is running, and its document leaves out some rules. The agent may try out sixty windows
 of input on it, gets two numbers back for each, and has to write a program that predicts what the
 service does with windows it has not seen.
@@ -14,6 +15,7 @@ service does with windows it has not seen.
 | `cache` | keeps small objects in 64 KB | how many requests are hits | 6 |
 | `heater` | switches a heater by the temperature | at how many readings it is on | 6 |
 | `printer` | prints the jobs of three teams | how many jobs are printed | 6 |
+| `garage` | lets vehicles into a parking garage | how many get in | 6 |
 
 The level says how many rules are missing: 2 in `easy`, 3 in `medium`, 4 in `hard`, 5 in `full` and
 6 in `extreme`. The seed draws their numbers, the judge's windows and the examples. The same family,
@@ -21,13 +23,13 @@ level and seed always give the same task.
 
 The windows and examples are always new, but there are only so many sets of numbers for the rules:
 
-| Level | Missing rules | `gateway` | `cache` | `heater` | `printer` |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| `easy` | 2 | 1,050 | 42 | 25 | 20 |
-| `medium` | 3 | 37,800 | 210 | 300 | 100 |
-| `hard` | 4 | 1,512,000 | 2,520 | 1,500 | 1,200 |
-| `full` | 5 | 81,648,000 | 30,240 | 81,000 | 4,800 |
-| `extreme` | 6 | - | 816,480 | 972,000 | 388,800 |
+| Level | Missing rules | `gateway` | `cache` | `heater` | `printer` | `garage` |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `easy` | 2 | 1,050 | 42 | 25 | 20 | 30 |
+| `medium` | 3 | 37,800 | 210 | 300 | 100 | 150 |
+| `hard` | 4 | 1,512,000 | 2,520 | 1,500 | 1,200 | 300 |
+| `full` | 5 | 81,648,000 | 30,240 | 81,000 | 4,800 | 2,700 |
+| `extreme` | 6 | - | 816,480 | 972,000 | 388,800 | 145,800 |
 
 This page does not say what the rules are. In the source repository, `golden/NOTES.md` of each
 environment does.
@@ -37,6 +39,7 @@ python harbor/family/make.py gateway medium 1 2 3
 python harbor/family/make.py cache extreme 1
 python harbor/family/make.py heater hard 1
 python harbor/family/make.py printer full 1
+python harbor/family/make.py garage extreme 1
 harbor run -p harbor/dist-family -a oracle
 ```
 
@@ -66,14 +69,19 @@ one attempt at each. A dash stands for "not run".
 | | `hard` | 0 of 5 | 5 of 5 | 5 of 5 |
 | | `full` | - | 4 of 5 | 5 of 5 |
 | | `extreme` | - | 0 of 5 | 3 of 5 |
+| `garage` | `easy` | 5 of 5 | - | - |
+| | `medium` | 5 of 5 | 5 of 5 | - |
+| | `hard` | 2 of 5 | 5 of 5 | 5 of 5 |
+| | `full` | - | 5 of 5 | 5 of 5 |
+| | `extreme` | - | 0 of 5 | 2 of 5 |
 
 - No model did better on a level with more missing rules than on one with fewer.
 - Five attempts tell 0 of 5 from 5 of 5. They do not tell 2 of 5 from either of them, or 1 of 5
   from 2 of 5.
 - Each attempt was at another task, so a level's result is about the level and not about one task.
   It cannot show how much one task differs from the next. Two of the `heater` tasks in `easy` have
-  the same numbers and differ in their windows, and so have two of the `printer` tasks in `easy`
-  and two in `medium`.
+  the same numbers and differ in their windows, and so have two of the `printer` tasks in `easy`,
+  two in `medium`, and two of the `garage` tasks in `easy`.
 - Attempts took between 2 and 101 minutes. The agent's image had Claude Code installed already;
   otherwise the agent got what `make.py` makes. `measured.json` has the fingerprints of the tasks.
 - The verifiers of `cache`, `heater` and `printer` were changed after attempts had been made, and so
@@ -107,6 +115,12 @@ Each group of windows is about one rule. Groups passed, over all levels that hav
 | `printer` 4 | 1 of 5 | 15 of 15 | 15 of 15 |
 | `printer` 5 | - | 6 of 10 | 9 of 10 |
 | `printer` 6 | - | 0 of 5 | 3 of 5 |
+| `garage` 1 | 15 of 15 | 20 of 20 | 15 of 15 |
+| `garage` 2 | 15 of 15 | 18 of 20 | 15 of 15 |
+| `garage` 3 | 10 of 10 | 16 of 20 | 15 of 15 |
+| `garage` 4 | 2 of 5 | 13 of 15 | 15 of 15 |
+| `garage` 5 | - | 5 of 10 | 10 of 10 |
+| `garage` 6 | - | 0 of 5 | 2 of 5 |
 
 - A failed group does not always mean that its rule was not found: a wrong idea of another rule can
   spoil it. Two attempts of `claude-sonnet-5-6` had the first two `heater` rules exactly right and
@@ -132,6 +146,14 @@ Each group of windows is about one rule. Groups passed, over all levels that hav
 - Ten earlier attempts at the `extreme` level of `printer` are not counted, because one sentence of
   the document was made clearer after them. `claude-opus-5-6` had solved 4 of 5 and
   `claude-haiku-5-5` none of 5.
+- In `garage` it is the sixth rule as well. `claude-opus-5-6` solved the ten tasks without it in 2 to
+  12 minutes each, and worked for 30 to 52 minutes on those with it. In the three that it failed, it
+  passed the groups of the other five rules, and the sixth had shown itself in 18 to 32 of its 60
+  windows.
+- The rules of `garage` were chosen after 35 finished attempts at the `extreme` level of four earlier
+  forms, which are not counted. `claude-opus-5-6` had solved 3, 5 and 4 of 5 in the last three of
+  them, and `claude-haiku-5-5` none of 5 in each. Attempts that never started, because the sign-in
+  failed or Docker had run out of networks, were made again.
 
 ## What is checked without a model
 
@@ -143,9 +165,10 @@ checks a made task. For seeds 1 to 5 of every level of all families:
 - Sixty windows are enough. A solver that knows the shape of the rules and a grid of possible
   numbers found the exact numbers. It does not show how hard it is to find the shapes.
 
-On seed 1 of every level and on `undocumented-cache`, `undocumented-heater` and
-`undocumented-printer`, the verifier also scored right programs, programs with one rule missing or
-nearly right, and programs that attack the judge, all as expected. CI makes one task of each level and checks it.
+On seed 1 of every level and on `undocumented-cache`, `undocumented-heater`, `undocumented-printer`
+and `undocumented-garage`, the verifier also scored right programs, programs with one rule missing
+or nearly right, and programs that attack the judge, all as expected. CI makes one task of each
+level and checks it.
 
 ## Limits
 
@@ -155,6 +178,6 @@ nearly right, and programs that attack the judge, all as expected. CI makes one 
 - The rules keep their shapes. A model that has learned them from many tasks of a family only has
   to find the numbers. That is a use for training, and a reason not to compare models with the
   family afterwards.
-- Everything under "Limits" in the READMEs of the four environments holds here as well.
+- Everything under "Limits" in the READMEs of the five environments holds here as well.
 
 Apache-2.0. Copyright 2026 Hasancan Gültekin.
