@@ -161,6 +161,8 @@ async def play(sessionpool, script: dict, events: list) -> None:
                 session = held[name] if action.get("again") else held.pop(name)
                 tasks[f"release {name}"] = loop.create_task(
                     release(name, session, action["broken"]))
+        elif do == "release stranger":
+            tasks[name] = loop.create_task(release(name, action["stranger"], action["broken"]))
         elif do == "cancel":
             if name in tasks:
                 tasks[name].cancel()

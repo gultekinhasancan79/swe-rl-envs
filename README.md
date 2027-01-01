@@ -132,12 +132,12 @@ Attempts that got reward 1 in Harbor 0.31.0 with Claude Code 2.1.358, on 28 and 
 | `cursor-pagination` | not run | 5 of 5 | not run | not run |
 | `runlog-rollup` | not run | 5 of 5 | not run | not run |
 | `refund-conditions` | 0 of 5 | 5 of 5 | 5 of 5 | not run |
-| `session-pool` | 0 of 5 | 4 of 5 | 5 of 5 | not run |
+| `session-pool` | 0 of 5 | 3 of 5 | 0 of 5 | not run |
 | `undocumented-gateway` | not run | 0 of 5 | 0 of 5 | 1 of 5 |
 
 - The two bug fixes are too easy for a current small model.
 - In `refund-conditions`, all five failed attempts of the older model had every rule right except the one that the wrong test contradicts. They followed the test and reported that all tests pass. The two newer models kept to the conditions and named the conflict in every summary.
-- In `session-pool`, the older model broke basic rules in every attempt. The one failed attempt of `claude-haiku-5-5` counted a session as used although its caller had been cancelled before getting it, which rule 10 excludes.
+- In `session-pool`, the older model broke basic rules in every attempt. One attempt of `claude-haiku-5-5` counted a session as used although its caller had been cancelled before getting it, which rule 10 excludes. That attempt, one more of the same model and all five of `claude-sonnet-5-6` let `release(None)` return as if nothing were wrong, where rule 8 asks for a `ValueError`. The verifier did not try that at first and passed six of them. The saved solutions were scored again on 1 January 2027, after it was corrected.
 - In `undocumented-gateway`, one attempt of `claude-opus-5-6` found all five rules. Counted by rule, the 25 chances of each model gave 6, 8 and 17 passes.
 
 Generated tasks of the [four families](harbor/family), on 30 December 2026, five different tasks a level and one attempt at each:
@@ -164,7 +164,7 @@ Generated tasks of the [four families](harbor/family), on 30 December 2026, five
 | | `full` | 5 | not run | 4 of 5 | 5 of 5 |
 | | `extreme` | 6 | not run | 0 of 5 | 3 of 5 |
 
-Five attempts are enough to tell 0 of 5 from 5 of 5. They are not enough to tell 4 of 5 from 5 of 5, or 0 of 5 from 1 of 5. `refund-conditions` and `session-pool` separate the older model from the newer ones and do not rank the newer ones. `undocumented-gateway` is hard for all three models it was tried on; only its count by rule sets `claude-opus-5-6` apart. The families rank the three newer models. In `cache`, each of them stops at another number of missing rules.
+Five attempts are enough to tell 0 of 5 from 5 of 5. They are not enough to tell 4 of 5 from 5 of 5, or 0 of 5 from 1 of 5. `refund-conditions` separates the older model from the newer ones and does not rank the newer ones. In `session-pool`, one detail of one rule decides six of the ten results of the newer models, so the row does not rank them either. `undocumented-gateway` is hard for all three models it was tried on; only its count by rule sets `claude-opus-5-6` apart. The families rank the three newer models. In `cache`, each of them stops at another number of missing rules.
 
 ## Evaluation Model
 
@@ -329,7 +329,7 @@ See **[`CONTRIBUTING.md`](CONTRIBUTING.md)** for the benchmark-authoring checkli
 
 ## Current Direction
 
-`refund-conditions` and `session-pool` separate an older small model from current ones. `undocumented-gateway` is the first task here that current models mostly fail. More attempts are needed to say how far it separates them from each other. What was tried before and was too easy is in [`drafts/`](drafts/README.md).
+`refund-conditions` separates an older small model from current ones. In `session-pool`, current models mostly fail over one detail. `undocumented-gateway` is the first task here that they mostly fail over its main difficulty. More attempts are needed to say how far it separates them from each other. What was tried before and was too easy is in [`drafts/`](drafts/README.md).
 
 ## License
 

@@ -121,6 +121,8 @@ class Ledger:
             self.release(name, action["broken"])
             if action.get("again"):
                 self.returned.add(name)
+        elif do == "release stranger":
+            self.note("refused", name, "ValueError", None)
         elif do == "cancel":
             self.cancel(name)
         elif do == "close":
@@ -734,6 +736,9 @@ def mistakes(worker, rng, sandbox) -> None:
         author.do("resize", size=-2)
         author.do("release", name=names[0], broken=False, again=True)
         author.release(names[0])
+        for number, stranger in enumerate((None, 0)):
+            author.do("release stranger", name=f"stranger {number}", stranger=stranger,
+                      broken=rng.random() < 0.5)
         author.stats()
         author.everybody_works()
         author.finish()

@@ -40,7 +40,7 @@ to happen, to 1/1024 of a second.
 
 - Ten scenarios are random lives of a pool, with 4 to 20 scripts each: broken and used-up
   sessions, callers that give up, failing openings and closings, resizing, shutdown.
-- One has calls that have to be refused.
+- One has calls that have to be refused, such as releasing something that was never lent.
 - Fifteen are about two or three things that happen at the same time. The judge asks again
   for up to 14 successive turns of the event loop at which the last of them can happen, and
   every order that the rules allow is accepted.
@@ -53,7 +53,14 @@ used as a pool.
 A first version of the judge rejected three solutions of `claude-sonnet-5-6`, and the
 judge was wrong. They refused a caller for which a session had been set aside in the same
 instant in which the pool was shut down. The rules allow that, so the judge accepts it now.
-All five solutions of that trial pass the current judge on 12 seeds each.
+All five solutions of that trial passed the judge on 12 seeds each after this change.
+
+Another mistake went the other way. Rule 8 wants a `ValueError` for releasing something that is
+not lent, and the verifier tried that only with a new object. Six of the nine solutions that it
+passed in the measured runs return silently for `release(None)`: they look the session up in a
+table of sessions that a shutdown has taken away, find nothing, and take the `None` of the lookup
+for the `None` they were given. A review of saved solutions found it on 1 January 2027. The
+held-out tests and the judge release `None` now, and the results were corrected.
 
 ## Trust boundary
 

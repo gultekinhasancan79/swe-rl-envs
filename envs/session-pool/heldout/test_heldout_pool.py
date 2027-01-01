@@ -241,7 +241,8 @@ async def test_calls_that_make_no_sense():
             await pool.acquire(timeout=timeout)
     with pytest.raises(ValueError):
         pool.resize(0)
-    with pytest.raises(ValueError):
-        await pool.release(object())
+    for stranger in (object(), None):
+        with pytest.raises(ValueError):
+            await pool.release(stranger)
     assert issubclass(PoolTimeout, PoolError) and issubclass(PoolClosed, PoolError)
     assert (await pool.acquire()).number == 1

@@ -34,13 +34,14 @@ Attempts that got reward 1 in Harbor 0.31.0 with Claude Code 2.1.358, on 28 and 
 | `cursor-pagination` | not run | 5 of 5 | not run | not run |
 | `runlog-rollup` | not run | 5 of 5 | not run | not run |
 | `refund-conditions` | 0 of 5 | 5 of 5 | 5 of 5 | not run |
-| `session-pool` | 0 of 5 | 4 of 5 | 5 of 5 | not run |
+| `session-pool` | 0 of 5 | 3 of 5 | 0 of 5 | not run |
 | `undocumented-gateway` | not run | 0 of 5 | 0 of 5 | 1 of 5 |
 | `undocumented-cache` | not run | not run | not run | not run |
 | `undocumented-heater` | not run | not run | not run | not run |
 | `undocumented-printer` | not run | not run | not run | not run |
 
-Five attempts do not tell 4 of 5 from 5 of 5, or 0 of 5 from 1 of 5.
+Five attempts do not tell 4 of 5 from 5 of 5, or 0 of 5 from 1 of 5. The row of `session-pool` was scored again
+on 1 January 2027 with a corrected verifier; its README says what changed.
 
 [`family/`](https://github.com/gultekinhasancan79/swe-rl-envs/tree/main/harbor/family) in the
 source makes more tasks like the last four, at up to five levels of difficulty. They are not in this

@@ -501,6 +501,9 @@ SPECIFIC = {
              "            if self._closed and not caller.done():\n"
              "                caller.set_exception(PoolClosed('closed'))\n"
              "            if caller.done():\n                self._take_back(entry)\n")),
+        "releasing-nothing-is-fine": pool_with((
+            "        if entry is None:\n            if any(",
+            "        if entry is None:\n            if session is None or any(")),
         "different-correct-fix": ([reference, other_pool], True),
     },
     "cursor-pagination": {

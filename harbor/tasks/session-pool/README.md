@@ -30,8 +30,13 @@ Claude Code 2.1.358 in Harbor 0.31.0, December 2026, 5 attempts each:
 | Model | Solved | What went wrong |
 | --- | ---: | --- |
 | `claude-haiku-4-5` | 0 of 5 | Basic rules in every attempt, such as counting the sessions that are being closed |
-| `claude-haiku-5-5` | 4 of 5 | A session counted as used although its caller was cancelled before getting it |
-| `claude-sonnet-5-6` | 5 of 5 | |
+| `claude-haiku-5-5` | 3 of 5 | `release(None)` accepted in two attempts; in one of them a session also counted as used although its caller was cancelled before getting it |
+| `claude-sonnet-5-6` | 0 of 5 | `release(None)` accepted in every attempt, and nothing else |
+
+Rule 8 asks for a `ValueError` when something is released that is not lent, and the code that
+the agent starts from raises it for `None` too. The first version of the verifier tried this only
+with another object. It passed six solutions that break the rule, and the table said 4 of 5 and
+5 of 5. The same solutions were scored again on 1 January 2027 with the corrected verifier.
 
 ## How it is graded
 
@@ -48,7 +53,7 @@ It prints its seed in `verifier/test-stdout.txt`; `--ve VERIFY_SEED=<seed>` repe
 
 The agent's code runs as an unprivileged user that cannot write the reward. Before
 this task was published, its grader was attacked with forged reports, a patched
-test runner, planted bytecode, a rewritten reward file and 14 wrong pools. The attacks
+test runner, planted bytecode, a rewritten reward file and 15 wrong pools. The attacks
 are in the [source repository](https://github.com/gultekinhasancan79/swe-rl-envs)
 and run there in CI.
 

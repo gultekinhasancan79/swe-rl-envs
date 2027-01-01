@@ -25,6 +25,8 @@ applies the rules in one method until nothing is left to do. The verifier accept
 - **A failed opening wakes nobody.** The place is free again, but the line stands still.
 - **An unclaimed session is thrown away.** The caller gave up during the opening, and the
   new session is closed instead of going to the next one.
+- **Nothing is taken for a session.** `release(None)` returns silently, because a lookup that
+  finds nothing gives `None` as well.
 
 These and nine others are in
 [`tests/adversarial_candidates.py`](../../../tests/adversarial_candidates.py).
